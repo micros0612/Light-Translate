@@ -1,6 +1,6 @@
 # 轻译 1.10.3（构建 20）
 
-[下载 Apple Silicon 版](Light-Translate-1.10.3-arm64.zip?raw=1) · [安装与权限](../README.md#第一次用) · [18 秒演示](../assets/demo.mp4)
+[下载 Apple Silicon 版](Light-Translate-1.10.3-arm64.zip?raw=1) · [安装与权限](../README.md#第一次用) · [下载 18 秒演示（MP4）](../assets/demo.mp4?raw=1)
 
 应用适用于 macOS 26 及以上，采用本地签名，未经 Apple 公证。请核对来源。升级前先退出旧版，替换完整的应用包。系统可能要求重新授权。
 

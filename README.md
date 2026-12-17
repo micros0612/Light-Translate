@@ -4,11 +4,11 @@
 
 长按 <kbd>Fn</kbd>，译文就出现在原文旁。装好中英语言包，断网也能翻译。
 
-[**下载 Mac 版**](downloads/Light-Translate-1.10.3-arm64.zip?raw=1) · [观看 18 秒演示](assets/demo.mp4) · [使用与构建指南](Source/README.md)
+[**下载 Mac 版**](downloads/Light-Translate-1.10.3-arm64.zip?raw=1) · [下载 18 秒演示（MP4）](assets/demo.mp4?raw=1) · [使用与构建指南](Source/README.md)
 
 适用于 Apple Silicon · macOS 26 及以上 · 1.10.3（构建 20）· 本地签名，未经 Apple 公证
 
-[![指向 sunrise，长按 Fn 后松开，轻译在原文旁显示“日出”。点击观看完整演示。](assets/lookup.png)](assets/demo.mp4)
+[![轻译操作演示。指向 sunrise 查看“日出”，选中整句翻译，再框选图片中的英文。](assets/preview.png)](assets/lookup.png)
 
 ## 三种用法
 
