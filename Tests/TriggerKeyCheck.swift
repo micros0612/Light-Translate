@@ -44,8 +44,8 @@ enum TriggerKeyCheck {
             press()
             expect(g.waitingForHold && event(.flagsChanged,[],key.code,199) == .pass && !g.tracking,name+" 199 ms pass")
             press()
-            expect(event(.flagsChanged,[],key.code,200) == .lookup(p),name+" 200 ms lookup")
-            expect(event(.flagsChanged,[],key.code,250) == .pass && !g.tracking,name+" no double lookup")
+            expect(event(.flagsChanged,[],key.code,200) == .readSelection(p),name+" 200 ms selection")
+            expect(event(.flagsChanged,[],key.code,250) == .pass && !g.tracking,name+" no double selection")
             for other in TriggerKey.allCases where other != key {
                 event(.flagsChanged,other.flag,other.code,0)
                 expect(!g.tracking && event(.flagsChanged,[],other.code) == .pass,name+" ignore "+other.rawValue)
@@ -72,6 +72,62 @@ enum TriggerKeyCheck {
             event(.leftMouseDown,[])
             event(.leftMouseUp,[],0,300,q)
             expect(event(.keyDown,[],53) == .cancel && !g.tracking,name+" cancel")
+            // 键盘已经发过物理按下事件，后续鼠标事件不一定重复注明这个修饰键。
+            expect(event(.rightMouseDown,[]) == .pass,name+" ordinary right click")
+            press()
+            expect(event(.rightMouseDown,[],0,199) == .pass && !g.tracking,name+" early right click")
+            press()
+            expect(event(.rightMouseDown,[],0,200) == .begin,name+" unflagged right button")
+            event(.flagsChanged,[],key.code)
+            expect(event(.rightMouseDragged,[],0,290,q) == .draw(rect),name+" unflagged drag")
+            if case .edit(let r,_) = event(.rightMouseUp,[],0,330,q) {
+                expect(r == rect,name+" unflagged up")
+            } else { exit(2) }
+            expect(event(.keyDown,[],36) == .finish(rect),name+" unflagged finish")
+            press()
+            expect(event(.rightMouseDown,[.maskCommand]) == .pass,name+" protect other shortcuts")
+            press()
+            _ = event(.flagsChanged,[],key.code)
+            expect(event(.rightMouseDown,[]) == .pass,name+" no interception after release")
+            press()
+            expect(event(.keyDown,key.flag,36) == .pass,name+" Return before freeze")
+            for code:Int64 in [36,76] {
+                press()
+                g.frozenReady=true
+                expect(event(.keyDown,key.flag,code) == .pass && !g.tracking,name+" Return never arms a region")
+                g.reset()
+            }
+            press()
+            g.frozenReady=true
+            expect(event(.leftMouseDown,key.flag) == .startText,name+" frozen preserves text selection")
+            expect(event(.leftMouseDragged,key.flag,0,290,q) == .plainText,name+" left drag after freeze")
+            expect(event(.leftMouseUp,key.flag,0,330,q) == .selection(q),name+" left up after freeze")
+            g.reset()
+            press()
+            g.frozenReady=true
+            expect(event(.rightMouseDown,[]) == .begin,name+" direct frozen right down")
+            expect(event(.rightMouseDragged,[],0,320,q) == .draw(rect),name+" direct frozen drag")
+            _ = event(.rightMouseUp,[],0,345,q)
+            expect(event(.flagsChanged,[],key.code,360) == .pass,name+" no selection on key up after drag")
+            expect(event(.keyDown,[],36,370) == .finish(rect),name+" only confirm after drawing")
+            // 从浮层按钮按下右键后就松开触发键，保留这次拖动直到鼠标抬起。
+            press()
+            g.frozenReady=true
+            expect(event(.rightMouseDown,key.flag,0,260) == .begin,name+" press on frozen control")
+            expect(event(.flagsChanged,[],key.code,270) == .pass && g.tracking,name+" keep drag after trigger release")
+            expect(event(.rightMouseDragged,[],0,285,q) == .draw(rect),name+" drag after trigger release")
+            if case .edit(let r,_) = event(.rightMouseUp,[],0,310,q) {
+                expect(r == rect,name+" toolbar after trigger release")
+            } else { expect(false,name+" missing toolbar after trigger release") }
+            expect(event(.keyDown,[],36,350) == .finish(rect) && !g.tracking,name+" confirm after trigger release")
+            press()
+            g.frozenReady=true
+            expect(event(.keyDown,key.flag,53) == .cancel && !g.tracking,name+" cancel preview")
+            g.allowRegion=false
+            press()
+            expect(event(.rightMouseDown,[]) == .pass,name+" disabled unflagged")
+            press()
+            expect(event(.rightMouseDown,key.flag) == .pass,name+" disabled flagged")
         }
         var g = TriggerGesture()
         _ = g.handle(.flagsChanged,flags:.maskSecondaryFn,code:Int64(kVK_RightArrow),point:p,time:0)

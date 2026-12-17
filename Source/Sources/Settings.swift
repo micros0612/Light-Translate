@@ -87,7 +87,7 @@ private struct Card<Content: View>: View {
     }
 }
 
-// 高级选项与语言包下载保留系统 SwiftUI 接口，普通取词和通用页不加载这些视图。
+// 高级选项与语言包下载保留系统 SwiftUI 接口，普通选区翻译和通用页不加载这些视图。
 private struct DetailPage: View {
     @ObservedObject var state: SettingsState
     let tab: SectionTab
@@ -317,7 +317,7 @@ private struct ManualView: View {
                 }.frame(height: 214)
             }
             HStack {
-                Text(L("Use the saved service without global access.", "使用已保存的翻译服务，无需取词权限。")).foregroundStyle(.secondary).font(.callout)
+                Text(L("Use the saved service without global access.", "使用已保存的翻译服务，无需全局权限。")).foregroundStyle(.secondary).font(.callout)
                 Spacer()
                 Button(L("Clear", "清空")) { text = "" }.disabled(text.isEmpty)
                 Button(L("Translate  ⌘↩", "翻译  ⌘↩")) { state.translate(text) }
@@ -474,12 +474,12 @@ private struct ManualView: View {
         if rebuilt { showPage() }
         material?.state = state.solid || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? .inactive : .active
         material?.isHidden = state.solid || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        statusLabel.stringValue = state.paused ? L("Paused","已暂停") : state.listening ? L("Listening","取词已启用") :
+        statusLabel.stringValue = state.paused ? L("Paused","已暂停") : state.listening ? L("Listening","监听已启用") :
             state.accessible ? L("Check access","需要重新检测") : L("Access needed","等待授权")
         engineLabel.stringValue = state.options.provider.title
         guard state.tab == .access else { return }
         if let check {
-            check.title = state.paused ? L("Resume","继续取词") : L("Check Again","重新检测")
+            check.title = state.paused ? L("Resume","继续翻译") : L("Check Again","重新检测")
             check.sizeToFit()
             check.setFrameOrigin(CGPoint(x:738-check.frame.width,y:39))
         }
@@ -500,8 +500,8 @@ private struct ManualView: View {
         sync()
     }
     private var screenDescription: String {
-        state.preparingOCR ? L("Preparing on-device text recognition…","正在准备本机识别，仍可取词。") :
-            L("Capture only on request. Images stay on this Mac.","仅在触发时截取所需区域，图片留在本机。")
+        state.preparingOCR ? L("Preparing on-device text recognition…","正在准备本机识别，仍可翻译选区。") :
+            L("Region mode freezes one display on hold. Local only.","开启框选后长按暂存一屏，图片仅留在本机。")
     }
 
     private func general() {
@@ -543,9 +543,9 @@ private struct ManualView: View {
         region.action = #selector(changeRegion)
         addSubview(region)
         let ms = TriggerGesture.threshold / 1_000_000
-        label(L("Hold the trigger key for \(ms) ms to translate a selection, or drag to select.","选中文字后按住触发键 \(ms) 毫秒即译。也可长按后左拖选字，松键取词。"),223,255,515,size:12,muted:true)
+        label(L("Hold for \(ms) ms to translate selected text, or hold and left-drag to select.","选中文字后长按触发键 \(ms) 毫秒即译，也可长按后左拖选字。"),223,255,515,size:12,muted:true)
         label(L("Trackpad: hold the key, tap with two fingers, then drag with one.","触控板长按触发键后双指轻点，松键后再单指拖动。"),223,277,515,size:12,muted:true)
-        label(L("Mouse: hold the key and right-drag. Return translates. Esc cancels.","鼠标长按触发键后右键拖动。调整后按回车翻译，Esc 取消。"),223,299,515,size:12,muted:true)
+        label(L("When frozen, right-drag an area. Return translates. Esc cancels.","已定格时直接右键拖框，框好后回车翻译，Esc 取消。"),223,299,515,size:12,muted:true)
         label(L("Permissions & Languages","权限与语言"),223,340,480,size:14,weight:.semibold)
         accessRow = row(373,"hand.raised",LanguageUI.permission,LanguageUI.permissionDetail,#selector(allowAccess))
         screenRow = row(433,"viewfinder",LanguageUI.screenPermission,screenDescription,#selector(allowCapture))

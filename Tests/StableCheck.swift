@@ -19,7 +19,7 @@ enum Check {
         }
         func press() {_=act(.flagsChanged,true,58,p,0)}
         press();test(act(.flagsChanged,false,58,p,199) == .pass,"199 ms")
-        press();test(act(.flagsChanged,false,58,p,200) == .lookup(p),"200 ms")
+        press();test(act(.flagsChanged,false,58,p,200) == .readSelection(p),"200 ms")
         test(act(.flagsChanged,false,58) == .pass,"single delivery")
         press();_=act(.keyDown,true,14);test(act(.flagsChanged,false,58) == .pass,"alternate shortcut")
         press();test(act(.leftMouseDown,true) == .startText,"left selection")
@@ -43,7 +43,7 @@ enum Check {
         g.allowRegion=false;press()
         test(act(.rightMouseDown,true) == .pass,"region disabled")
         g.reset();g.key = .rightOption;_=act(.flagsChanged,true,61,p,0)
-        test(act(.flagsChanged,false,61) == .lookup(p),"right Option")
+        test(act(.flagsChanged,false,61) == .readSelection(p),"right Option")
         for (i,h) in RegionEditor.Handle.allCases.prefix(8).enumerated() {
             var ed=RegionEditor(start:p,limits:clip);ed.drag(to:q)
             let f=ed.box

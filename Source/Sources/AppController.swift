@@ -6,43 +6,19 @@ private struct NeedsRegion: Error {
 }
 
 enum TranslationInput {
-    case hover(CGPoint, CGRect, Bool, pid_t)
     case selection(CGPoint, pid_t)
-    case area(CGRect)
+    case area(CGRect, Task<CGImage, Error>)
     case manual(String)
+
+    var isRegion: Bool {
+        if case .area = self { return true }
+        return false
+    }
 
     // 不在主线程发 AX 消息或运行 Vision。屏幕仅在用户触发时单次读取。
     func read() async throws -> SourceText {
         switch self {
         case .manual(let text): return SourceText(text)
-        case .hover(let point, let bounds, let checked, let origin):
-            let front = NSWorkspace.shared.frontmostApplication
-            guard front?.processIdentifier == origin else { throw CancellationError() }
-            let weChat = front?.bundleIdentifier == WeChatSelection.bundleID
-            let mail = front?.bundleIdentifier == "com.apple.mail"
-            let copyAllowed = weChat ? await WeChatSelection.enabled : false
-            do {
-                if let text = try AccessibleText.read(at: point, selectionOnly: copyAllowed, wordOnly: checked, expectedPID: origin) {
-                    return SourceText(text)
-                }
-            } catch is AccessibleText.MissingWebArea {
-                // 用户刚过长按门槛就松键时，定时查询可能尚未开始。
-                if !checked, let text = try await AccessibleText.selection(at:point,pid:origin) { return SourceText(text) }
-                throw NeedsRegion(pid:origin)
-            }
-            if weChat || mail, let pid = front?.processIdentifier {
-                if copyAllowed, let text = await WeChatSelection.copy(from: pid) { return SourceText(text) }
-                if copyAllowed, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                   let word = try AccessibleText.read(at:point,wordOnly:true) {return SourceText(word)}
-                throw NeedsRegion(pid:pid)
-            }
-            try Task.checkCancellation()
-            // 只有取词失败才需要计算截屏边界，成功时不枚举屏幕。
-            let crop = await MainActor.run {
-                ScreenSpace.display(at: point).map { bounds.intersection(ScreenSpace.flip($0.frame)) }
-            }
-            guard let crop, !crop.isEmpty, NSWorkspace.shared.frontmostApplication?.processIdentifier == origin else { throw CancellationError() }
-            return try await ScreenText.capture(crop, pointer: point)
         case .selection(let point, let pid):
             // 给网页正文留出提交鼠标抬起后最终选区的时间，避免仍取到拖动中的旧范围。
             let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -56,9 +32,12 @@ enum TranslationInput {
             if let text = try await AccessibleText.selection(at:point,pid:pid) { return SourceText(text) }
             if let text = await WeChatSelection.copy(from:pid) { return SourceText(text) }
             throw NeedsRegion(pid:pid)
-        case .area(let rect):
-            // 选框已同步移出窗口栈，取样由事件回调结束后的异步任务提交。
-            return try await ScreenText.capture(rect.integral)
+        case .area(let rect, let crop):
+            let image = try await withTaskCancellationHandler {
+                try await crop.value
+            } onCancel: { crop.cancel() }
+            try Task.checkCancellation()
+            return try await ScreenText.recognizeLive(image, bounds: rect)
         }
     }
 }
@@ -83,13 +62,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return panel
     }
     private let outline = SelectionOutline()
+    private var frozen: FrozenRegion?
     private var translator = Translator()
     private var work: Task<Void, Never>?
     private var progress: Task<Void, Error>?
     private var probe: Task<Void, Never>?
-    private var releasePoint: CGPoint?
-    private var checkedSelection = false
     private var usedSelection = false
+    private var overControl = false
     private var currentSource = ""
     private var attemptedPreparation = false
     private var statusItem: NSStatusItem!
@@ -117,27 +96,38 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let point = ScreenSpace.flip(NSEvent.mouseLocation)
             self?.run(.manual(text), at: CGRect(origin: point, size: .zero))
         }
-        trigger.reachedHold = { [weak self] point in self?.probeSelection(at:point) }
+        trigger.reachedHold = { [weak self] point in
+            guard let self else { return }
+            self.closePanel()
+            if self.trigger.gesture.allowRegion { self.prepareRegion(at: point, mode: .hold) }
+            self.probeSelection(at:point)
+        }
         trigger.interruptHold = { [weak self] in self?.stopProbe() }
-        trigger.lookup = { [weak self] point in self?.finishPress(at:point) }
+        trigger.readSelection = { [weak self] point in self?.probeSelection(at:point) }
         trigger.selected = { [weak self] point in
             guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
             self?.run(.selection(point,pid),at:CGRect(origin:point,size:.zero))
         }
-        trigger.beginRegion = { OCRService.shared.prime() }
-        trigger.promptRegion = { [weak self] point in self?.outline.arm(at: point) }
-        // 屏幕休眠或会话切换可能丢失抬键事件，避免解锁后仍留在框选状态。
-        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+        trigger.beginRegion = { [weak self] point in self?.prepareRegion(at: point, mode: .drag) }
+        trigger.promptRegion = { [weak self] point in self?.prepareRegion(at: point, mode: .prompt) }
+        // 休眠、切换会话或切换桌面时撤掉定格图，避免把原桌面的内容带到另一空间。
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
+                     NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(endInteraction), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(endInteraction),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         trigger.showSelection = { [weak self] rect, bar in
             guard let self else { return }
-            self.outline.pointer = self.trigger.dragPoint
-            self.outline.show(rect, toolbar: bar)
+            guard let rect else { self.clearRegion(); return }
+            self.paintRegion(.box(rect, bar))
         }
         trigger.translateRegion = { [weak self] rect in
-            // 先让按键事件返回系统。不在事件回调内强制刷新整屏。
-            self?.run(.area(rect), at: rect)
+            guard let self, let frozen = self.frozen else { return }
+            let crop = frozen.take(rect)
+            self.clearRegion()
+            OCRService.shared.prime()
+            self.run(.area(rect, crop), at: rect)
         }
         trigger.dismiss = { [weak self] in self?.closePanel() }
         trigger.contains = { [weak self] point in
@@ -148,33 +138,85 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !state.listening || !UserDefaults.standard.bool(forKey: "welcomed") { openSettings() }
     }
 
-    // 先在原应用中查询已有选区。没有选区时不弹窗，仍可以继续按住触发键拖动。
+    private enum RegionMode {
+        case hold, drag, prompt, box(CGRect, CGRect?)
+    }
+
+    private func clearRegion() {
+        trigger.gesture.frozenReady = false
+        frozen?.cancel()
+        frozen = nil
+        outline.show(nil)
+    }
+
+    private func prepareRegion(at point: CGPoint, mode: RegionMode) {
+        guard let screen = ScreenSpace.display(at: point) else { trigger.cancelGesture(); return }
+        let bounds = ScreenSpace.flip(screen.frame)
+        if case .hold = mode { clearRegion() }
+        // 菜单栏直接框选，或事件已过门槛但定时器还未执行时，就在入口提交唯一一次取帧。
+        if frozen == nil { frozen = FrozenRegion(bounds: bounds) }
+        guard frozen?.bounds == bounds else { trigger.cancelGesture(); return }
+        paintRegion(mode)
+    }
+
+    private func paintRegion(_ mode: RegionMode) {
+        guard let frozen else { return }
+        frozen.whenReady { [weak self, weak frozen] result in
+            guard let self, let frozen, self.frozen === frozen else { return }
+            guard self.trigger.isAtOrigin else { self.trigger.cancelGesture(); return }
+            if case .hold = mode {
+                guard !self.usedSelection, !self.trigger.displaying, case .success = result else { return }
+            }
+            switch result {
+            case .success(let image):
+                self.outline.freeze(image, in: frozen.bounds)
+                switch mode {
+                case .hold:
+                    self.trigger.gesture.frozenReady = true
+                    self.outline.showReady(overControl: self.overControl)
+                case .drag: self.outline.beginDrag()
+                case .prompt: self.outline.arm(at: CGPoint(x: frozen.bounds.midX, y: frozen.bounds.midY))
+                case .box(let rect, let bar):
+                    self.outline.pointer = self.trigger.dragPoint
+                    self.outline.show(rect, toolbar: bar)
+                }
+            case .failure(let error):
+                self.trigger.cancelGesture()
+                let reason = (error as? Notice)?.message ?? L("Could not freeze the display. Try again.", "未能定格画面，请重试。")
+                self.panel.show(at: CGRect(origin: ScreenSpace.flip(NSEvent.mouseLocation), size: .zero),
+                                source: "", answer: nil, error: reason, engine: self.state.options.provider)
+                self.trigger.displaying = true
+            }
+        }
+    }
+
+    // 达到门槛只查用户选中的文字。有选区立即翻译，无选区时保留定格等待拖动。
     private func probeSelection(at point: CGPoint) {
         stopProbe()
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         trigger.resolving = true
         probe = Task { @MainActor in
-            defer { if !Task.isCancelled { self.trigger.resolving = false } }
-            let text: String?
-            do {
-                text = try await AccessibleText.selection(at:point,pid:pid)
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.probe = nil
-                self.usedSelection = true
-                if self.releasePoint != nil { self.stopProbe() }
+            defer {
+                if !Task.isCancelled {
+                    self.probe = nil
+                    self.trigger.resolving = false
+                }
+            }
+            let info = try? await AccessibleText.selectionInfo(at:point,pid:pid)
+            guard !Task.isCancelled, let info,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            guard let text = info.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                // 截图和选区查询并发完成。先拿到截图时，仅为仍在等待的本次长按更新鼠标接收窗口。
+                if info.overControl && self.trigger.gesture.waitingForHold {
+                    self.overControl = true
+                    if self.trigger.gesture.frozenReady { self.outline.showReady(overControl:true) }
+                }
                 return
             }
-            guard !Task.isCancelled else { return }
-            self.probe = nil
-            self.checkedSelection = true
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
-                self.usedSelection = true
-            } else if let text {
-                self.usedSelection = true
-                self.run(.manual(text), at: CGRect(origin: point, size: .zero))
-            }
-            if let released = self.releasePoint { self.finishPress(at: released) }
+            self.usedSelection = true
+            self.trigger.gesture.frozenReady = false
+            self.outline.show(nil)
+            self.run(.manual(text), at: CGRect(origin: point, size: .zero))
         }
     }
 
@@ -182,23 +224,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         probe?.cancel()
         probe = nil
         trigger.resolving = false
-        releasePoint = nil
-        checkedSelection = false
         usedSelection = false
-    }
-
-    private func finishPress(at point: CGPoint) {
-        if probe != nil {
-            releasePoint = point
-            return
-        }
-        let handled = usedSelection
-        let checked = checkedSelection
-        let origin = trigger.originPID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
-        defer { stopProbe() }
-        guard !handled, let origin else { return }
-        let crop = CGRect(x: point.x - 200, y: point.y - 32, width: 400, height: 64).integral
-        run(.hover(point, crop, checked, origin), at: CGRect(origin: point, size: .zero))
+        overControl = false
     }
 
     private func configureMenu() {
@@ -214,7 +241,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         compatibility.state = WeChatSelection.enabled ? .on : .off
         compatibility.toolTip = L("If WeChat does not expose a selection, try Copy and restore the clipboard. Clipboard managers may retain the text.","仅在微信未提供选区时尝试复制并还原。剪贴板管理器可能保留复制内容。")
         menu.addItem(.separator())
-        pauseItem = menu.addItem(withTitle: L("Pause", "暂停取词"), action: #selector(togglePause), keyEquivalent: "")
+        pauseItem = menu.addItem(withTitle: L("Pause", "暂停翻译"), action: #selector(togglePause), keyEquivalent: "")
         pauseItem.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("Quit Light Translate", "退出轻译"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -244,6 +271,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             trigger.cancelGesture()
             trigger.gesture.key = state.triggerKey
         }
+        if frozen != nil && !(state.region && state.screen) { trigger.cancelGesture() }
         trigger.gesture.allowRegion = state.region && state.screen
         state.listening = !state.paused && state.accessible && trigger.start()
         if state.screen && state.listening && !attemptedPreparation && !UserDefaults.standard.bool(forKey: "preparedOCR18") {
@@ -257,10 +285,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         (preferences?.contentView as? SettingsBoard)?.sync()
-        pauseItem.title = state.paused ? L("Resume", "继续取词") : L("Pause", "暂停取词")
+        pauseItem.title = state.paused ? L("Resume", "继续翻译") : L("Pause", "暂停翻译")
         let icon = state.paused ? "pause.circle" : "character.bubble"
         statusItem.button?.image = NSImage(systemSymbolName: icon, accessibilityDescription: LanguageUI.name)
-        statusItem.button?.toolTip = LanguageUI.name + " · " + state.options.provider.title
+        statusItem.button?.toolTip = LanguageUI.name + " (" + state.options.provider.title + ")"
     }
 
     @objc private func endInteraction() {
@@ -280,6 +308,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         let point = ScreenSpace.flip(NSEvent.mouseLocation)
+        clearRegion()
         trigger.arm(at: point)
     }
 
@@ -384,12 +413,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let pending = Task { @MainActor in
                 try await Task.sleep(nanoseconds: 140_000_000)
                 try Task.checkCancellation()
-                var position = anchor
                 guard trigger.isAtOrigin else { closePanel(); return }
-                if case .hover(_, let crop, _, _) = input, currentSource.isEmpty {
-                    position.origin.y = crop.maxY
-                }
-                panel.show(at: position, source: currentSource, answer: nil, engine: options.provider)
+                panel.show(at: anchor, source: currentSource, answer: nil, engine: options.provider)
             }
             progress = pending
             defer { pending.cancel() }
@@ -403,11 +428,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let answer: TranslationResult
                 if cachedPanel == nil {
                     // 确认有文字后才构建首个浮窗，后台翻译无需等界面初始化。
-                    async let translated = service.translate(source, options: options, confirmedEnglish: inputText.confirmedEnglish)
+                    async let translated = service.translate(source, options: options, confirmedEnglish: inputText.confirmedEnglish, fromRegion: input.isRegion)
                     _ = panel
                     answer = try await translated
                 } else {
-                    answer = try await service.translate(source, options: options, confirmedEnglish: inputText.confirmedEnglish)
+                    answer = try await service.translate(source, options: options, confirmedEnglish: inputText.confirmedEnglish, fromRegion: input.isRegion)
                 }
                 try Task.checkCancellation()
                 guard trigger.isAtOrigin else { closePanel(); return }
@@ -442,5 +467,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         closePanel()
         trigger.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
     }
 }

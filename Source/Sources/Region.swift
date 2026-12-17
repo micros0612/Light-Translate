@@ -109,6 +109,7 @@ private final class CaptureBar: NSView {
 }
 
 final class RegionView: NSView {
+    private let backdrop = CALayer()
     private let shade = (0..<4).map { _ in CALayer() }
     private let stroke = CALayer()
     private let handles = (0..<8).map { _ in CALayer() }
@@ -132,6 +133,8 @@ final class RegionView: NSView {
         self.scale = scale
         super.init(frame: frame)
         wantsLayer = true
+        backdrop.contentsGravity = .resize
+        layer?.addSublayer(backdrop)
         for tile in shade {
             tile.backgroundColor = NSColor(white: 0, alpha: 0.25).cgColor
             layer?.addSublayer(tile)
@@ -266,7 +269,21 @@ final class RegionView: NSView {
         }
     }
 
-    func showPrompt() {
+    func freeze(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop.frame = bounds
+        backdrop.contents = image
+        stroke.isHidden = true
+        tagLayer.isHidden = true
+        for tile in shade { tile.frame = .zero }
+        lastCanvas = .zero
+        CATransaction.commit()
+    }
+
+    func hideHint() { prompt?.isHidden = true }
+
+    func showPrompt(ready: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         tracking(false)
@@ -274,31 +291,44 @@ final class RegionView: NSView {
         stroke.isHidden = true
         tagLayer.isHidden = true
         lastCanvas = .zero
-        shade[0].frame = bounds
+        shade[0].frame = ready ? .zero : bounds
         for tile in shade.dropFirst() { tile.frame = .zero }
         let hint = prompt ?? CALayer()
         if prompt == nil {
             hint.contentsScale = scale
             hint.backgroundColor = NSColor(white: 0.10, alpha: 0.94).cgColor
             hint.cornerRadius = 20
-            hint.frame = CGRect(x: (bounds.midX - 185).rounded(), y: bounds.maxY - 100, width: 370, height: 40)
+
             let label = CATextLayer()
             label.contentsScale = scale
             label.alignmentMode = .center
             label.fontSize = 14
             label.font = NSFont.systemFont(ofSize: 14, weight: .medium)
             label.foregroundColor = NSColor.white.cgColor
-            label.frame = CGRect(x: 0, y: 10, width: 370, height: 19)
-            label.string = L("Drag to select an area   ·   Esc to cancel", "单指按下并拖动框选   ·   Esc 取消")
+
             hint.addSublayer(label)
             layer?.addSublayer(hint)
             prompt = hint
+        }
+        let width = min(ready ? 340 : 370, bounds.width - 16)
+        let y = ready ? 38 : bounds.maxY - 100
+        hint.frame = CGRect(x: (bounds.midX - width / 2).rounded(), y: y, width: width, height: 40)
+        if let label = hint.sublayers?.first as? CATextLayer {
+            label.frame = CGRect(x: 0, y: 10, width: width, height: 19)
+            label.string = ready
+                ? L("Screen frozen. Right-drag to select an area.", "画面已定格，按住右键拖框")
+                : L("Drag to select an area. Press Esc to cancel.", "拖动框选，按 Esc 取消")
         }
         hint.isHidden = false
         CATransaction.commit()
     }
 
     func suspend() {
+        // 窗口可以短暂复用，但撤下时就清空图层，不能把整屏留到四秒后。
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop.contents = nil
+        CATransaction.commit()
         tracking(false)
         cursorArea = nil
         bar?.isHidden = true
@@ -378,7 +408,7 @@ final class RegionView: NSView {
     }
 }
 
-// 仅在调整截图时接管光标。译文浮窗仍然不可成为键窗口。
+// 定格按钮或调整截图时借用焦点，译文浮窗仍不接管键盘。
 private final class EditingPanel: QuietPanel {
     override var canBecomeKey: Bool { true }
 }
@@ -391,6 +421,30 @@ final class SelectionOutline {
     private var latest: CGRect?
     private var scheduled: DispatchWorkItem?
     var pointer: CGPoint?
+
+    // 首次展示不抢焦点，开始框选时继续使用同一图层。
+    func freeze(_ image: CGImage, in bounds: CGRect) {
+        if outline?.isVisible == true && geometry == bounds { return }
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        paint(CGRect(origin: center, size: .zero), toolbar: nil, frozen: image)
+    }
+
+    // 存好原帧后再借用焦点，让带搜索框的浮层收起。普通文字仍允许左键穿透选字。
+    func showReady(overControl: Bool) {
+        guard let panel = outline else { return }
+        if overControl {
+            panel.ignoresMouseEvents = false
+            panel.makeKeyAndOrderFront(nil)
+        }
+        (panel.contentView as? RegionView)?.showPrompt(ready:true)
+    }
+
+    func beginDrag() {
+        guard let panel = outline else { return }
+        (panel.contentView as? RegionView)?.hideHint()
+        if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
+        NSCursor.crosshair.set()
+    }
 
     func arm(at point: CGPoint) {
         scheduled?.cancel()
@@ -420,10 +474,11 @@ final class SelectionOutline {
             paint(rect, toolbar: toolbar)
         } else {
             pointer = nil
-            guard let panel = outline, panel.isVisible else { return }
-            NSCursor.arrow.set()
-            panel.orderOut(nil)
+            guard let panel = outline else { return }
             (panel.contentView as? RegionView)?.suspend()
+            guard panel.isVisible else { return }
+            if !panel.ignoresMouseEvents { NSCursor.arrow.set() }
+            panel.orderOut(nil)
             // 连续框选复用一次窗口和工具条。移除跟踪后没有鼠标回调，短暂闲置即归还画布。
             let release = DispatchWorkItem { [weak self] in
                 self?.outline = nil
@@ -442,7 +497,7 @@ final class SelectionOutline {
         paint(latest, toolbar: nil)
     }
 
-    private func paint(_ rect: CGRect, toolbar: CGRect?, prompt: Bool = false) {
+    private func paint(_ rect: CGRect, toolbar: CGRect?, prompt: Bool = false, frozen: CGImage? = nil) {
         if let retire {
             retire.cancel()
             self.retire = nil
@@ -453,7 +508,8 @@ final class SelectionOutline {
             outline?.orderOut(nil)
             let panel = EditingPanel()
             panel.hasShadow = false
-            panel.level = .popUpMenu
+            panel.collectionBehavior.remove(.canJoinAllSpaces)
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
             panel.setFrame(screen.frame, display: false)
             geometry = ScreenSpace.flip(screen.frame)
             let rate = screen.maximumFramesPerSecond
@@ -466,7 +522,16 @@ final class SelectionOutline {
         if panel.acceptsMouseMovedEvents != (toolbar != nil) {
             panel.acceptsMouseMovedEvents = toolbar != nil
         }
-        if !panel.isVisible { NSCursor.crosshair.set() }
+        if let frozen {
+            panel.ignoresMouseEvents = true
+            view.freeze(frozen)
+            panel.orderFrontRegardless()
+            return
+        }
+        if panel.ignoresMouseEvents || !panel.isVisible {
+            panel.ignoresMouseEvents = false
+            NSCursor.crosshair.set()
+        }
         if prompt {
             view.showPrompt()
             panel.orderFrontRegardless()

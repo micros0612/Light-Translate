@@ -24,34 +24,6 @@ enum AccessibleText {
         return (item as! AXUIElement)
     }
 
-    private static func word(_ element: AXUIElement, at location: CGPoint) -> String? {
-        var point = location
-        guard let position = AXValueCreate(.cgPoint, &point),
-              let raw = value(element, kAXRangeForPositionParameterizedAttribute, position),
-              CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
-        var hit = CFRange()
-        guard AXValueGetValue(raw as! AXValue, .cfRange, &hit), hit.location >= 0 else { return nil }
-        if let bounds = value(element, kAXBoundsForRangeParameterizedAttribute, (raw as! AXValue)),
-           CFGetTypeID(bounds) == AXValueGetTypeID() {
-            var box = CGRect.zero
-            if AXValueGetValue(bounds as! AXValue, .cgRect, &box), !box.isEmpty,
-               !box.insetBy(dx: -3, dy: -3).contains(point) { return nil }
-        }
-        // AX 的位置和长度以 UTF-16 为单位。只读命中点前后的一小段。
-        if let total = value(element, kAXNumberOfCharactersAttribute) as? Int, total > hit.location {
-            let start = max(0, hit.location - 96)
-            var span = CFRange(location: start, length: min(total, hit.location + 96) - start)
-            if let parameter = AXValueCreate(.cfRange, &span),
-               let part = value(element, kAXStringForRangeParameterizedAttribute, parameter) as? String {
-                return WordBoundary.word(in: part, utf16Offset: hit.location - start)
-            }
-        }
-        if let text = value(element, kAXValueAttribute) as? String, text.utf16.count < 4096 {
-            return WordBoundary.word(in: text, utf16Offset: hit.location)
-        }
-        return nil
-    }
-
     // 邮件正文、网页中的选区可能横跨多个静态文本节点，只有上层文档知道完整范围。
     private static func documentSelection(_ view: AXUIElement) -> String? {
         guard let markers = value(view, "AXSelectedTextMarkerRange") else { return nil }
@@ -108,11 +80,36 @@ enum AccessibleText {
     static let codexID = "com.openai.codex"
     struct MissingWebArea: Error {}
 
+    struct SelectionInfo {
+        var text: String?
+        var overControl = false
+
+        // 复用命中位置已有的角色，只看指针所在的父链。焦点可能仍在另一个控件上。
+        mutating func note(_ role: String?, atPointer: Bool) {
+            guard atPointer, !overControl else { return }
+            switch role {
+            case kAXButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole, kAXMenuBarItemRole:
+                overControl = true
+            default: break
+            }
+        }
+    }
+
+    static func selection(at point: CGPoint, pid: pid_t) async throws -> String? {
+        try await selectionInfo(at:point,pid:pid).text
+    }
+
     // 只在用户主动取选区、Codex 仍只提供空滚动区时请求一次正文信息。
     // 请求只作用于当前进程。这里不更改系统权限，也不打开临时复制。
-    static func selection(at point: CGPoint, pid: pid_t) async throws -> String? {
+    static func selectionInfo(at point: CGPoint, pid: pid_t) async throws -> SelectionInfo {
+        func read() throws -> SelectionInfo {
+            var info = SelectionInfo()
+            let text = try readSelection(at:point, expectedPID:pid, info:&info)
+            info.text = text
+            return info
+        }
         do {
-            return try read(at:point, selectionOnly:true, expectedPID:pid)
+            return try read()
         } catch is MissingWebArea {
             try Task.checkCancellation()
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw CancellationError() }
@@ -129,33 +126,29 @@ enum AccessibleText {
             }
             for ms in [16,36,80,120] {
                 try await Task.sleep(nanoseconds:UInt64(ms) * 1_000_000)
-                do { return try read(at:point,selectionOnly:true,expectedPID:pid) }
+                do { return try read() }
                 catch is MissingWebArea { continue }
             }
-            return nil
+            return SelectionInfo()
         }
     }
 
-    static func read(at point: CGPoint, selectionOnly: Bool = false,
-                     wordOnly: Bool = false, expectedPID: pid_t? = nil) throws -> String? {
+    private static func readSelection(at point: CGPoint, expectedPID: pid_t, info: inout SelectionInfo) throws -> String? {
         guard AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication else { return nil }
         let pid = front.processIdentifier
-        if let expectedPID, expectedPID != pid { throw CancellationError() }
+        if expectedPID != pid { throw CancellationError() }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.16)
         var target: AXUIElement?
         // 透明置顶窗口可能截获系统级坐标查询。选区以触发时的前台应用为准。
         AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &target)
         let focus = element(value(app, kAXFocusedUIElementAttribute))
-        if target == nil && !selectionOnly {
-            AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &target)
-        }
         var roots = [AXUIElement]()
         if let target { roots.append(target) }
         if let focus, !roots.contains(focus) { roots.append(focus) }
         for view in roots {
             if (value(view, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole {
-                throw Notice(L("Text in a password field is protected.", "密码输入框不支持取词。"))
+                throw Notice(L("Text in a password field is protected.", "密码输入框不支持读取选区。"))
             }
         }
         if front.bundleIdentifier == codexID && focus == nil {
@@ -165,7 +158,7 @@ enum AccessibleText {
                 throw MissingWebArea()
             }
         }
-        if !wordOnly && front.bundleIdentifier == codexID {
+        if front.bundleIdentifier == codexID {
             // Codex 的正文常嵌套超过 20 层，命中控件和焦点控件都能直接返回整段选区标记。
             var exposed = false
             for view in roots {
@@ -175,7 +168,7 @@ enum AccessibleText {
                     if !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
                 }
             }
-            if selectionOnly && exposed {
+            if exposed {
                 for view in roots {
                     if let text = value(view,kAXSelectedTextAttribute) as? String,
                        !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
@@ -183,42 +176,35 @@ enum AccessibleText {
                 return nil
             }
         }
-        if !wordOnly {
-            var visited = Set<AXUIElement>()
-            var selection: String?
-            for root in roots {
-                var node: AXUIElement? = root
-                // 只沿命中点与焦点的父链查找，不扫描整棵树或读取整封邮件。
-                for _ in 0..<14 {
-                    try Task.checkCancellation()
-                    guard let view = node, visited.insert(view).inserted else { break }
-                    let (role, selected, parent) = selectionValues(view)
-                    if role == kAXWindowRole || role == kAXApplicationRole { break }
-                    if role == "AXWebArea" || role == "AXDocument" {
-                        if let text = documentSelection(view),
-                           !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
-                    }
-                    if let text = selected, !text.isEmpty {
-                        if let previous = selection {
-                            if text.contains(previous) { selection = text }
-                        } else { selection = text }
-                    }
-                    if role == kAXTextAreaRole || role == kAXTextFieldRole {
-                        if let selection { return selection }
-                        break
-                    }
-                    if role == "AXWebArea" { break }
-                    node = parent
+        var visited = Set<AXUIElement>()
+        var selection: String?
+        for root in roots {
+            let atPointer = root == target
+            var node: AXUIElement? = root
+            // 只沿命中点与焦点的父链查找，不扫描整棵树或读取整封邮件。
+            for _ in 0..<14 {
+                try Task.checkCancellation()
+                guard let view = node, visited.insert(view).inserted else { break }
+                let (role, selected, parent) = selectionValues(view)
+                info.note(role, atPointer:atPointer)
+                if role == kAXWindowRole || role == kAXApplicationRole { break }
+                if role == "AXWebArea" || role == "AXDocument" {
+                    if let text = documentSelection(view),
+                       !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
                 }
-                if let selection { return selection }
+                if let text = selected, !text.isEmpty {
+                    if let previous = selection {
+                        if text.contains(previous) { selection = text }
+                    } else { selection = text }
+                }
+                if role == kAXTextAreaRole || role == kAXTextFieldRole {
+                    if let selection { return selection }
+                    break
+                }
+                if role == "AXWebArea" { break }
+                node = parent
             }
-        }
-        if selectionOnly { return nil }
-        var node = target
-        for _ in 0..<3 {
-            guard let view = node else { break }
-            if let text = word(view, at: point) { return text }
-            node = element(value(view, kAXParentAttribute))
+            if let selection { return selection }
         }
         return nil
     }
@@ -236,14 +222,14 @@ enum ScreenText {
         } catch { return false }
     }
 
-    static func capture(_ rect: CGRect, pointer: CGPoint? = nil) async throws -> SourceText {
+    static func snapshot(_ rect: CGRect) async throws -> CGImage {
         guard CGPreflightScreenCaptureAccess() else {
             throw Notice(L("In General, allow \(LanguageUI.screenPermission) to recognize text.", "请在「轻译设置 → 通用」中开启「\(LanguageUI.screenPermission)」以识别文字。"))
         }
         try Task.checkCancellation()
         let image: CGImage
         do {
-            // 框选和指针取词都限定在单屏。只取显示器描述，按当前布局定位，避免矩形快捷接口残留图像。
+            // 定格框选限定在单屏。只取显示器描述，按当前布局定位，避免矩形快捷接口残留图像。
             let content = try await SCShareableContent.currentProcess
             guard let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(rect) }) else {
                 throw Notice(L("Select an area on one display.", "请在同一显示器内重新框选。"))
@@ -260,7 +246,7 @@ enum ScreenText {
             throw Notice(L("Could not capture this area. Check \(LanguageUI.screenPermission) or try unprotected content.", "无法截取该区域。请检查「\(LanguageUI.screenPermission)」权限，或换一处未受保护的内容。"))
         }
         try Task.checkCancellation()
-        return try await recognizeLive(image, bounds: rect, pointer: pointer)
+        return image
     }
 
     // sourceRect 用屏幕内的逻辑点，输出尺寸用物理像素。空矩形会让系统取整屏，不能提交。

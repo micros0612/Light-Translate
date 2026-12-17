@@ -268,7 +268,7 @@ actor Translator {
     }
 
     private var local: TranslationSession?
-    private var recent: [(String, TranslationOptions, TranslationResult)] = []
+    private var recent: [(String, TranslationOptions, TranslationResult, Bool)] = []
 
     static func language(of text: String) -> String {
         // 孤立的英文短词常被判成另一种拉丁语系语言，优先满足英汉查词。
@@ -289,18 +289,49 @@ actor Translator {
         return detected?.rawValue ?? "en"
     }
 
-    func translate(_ text: String, options: TranslationOptions, confirmedEnglish: Bool = false) async throws -> TranslationResult {
-        if let cached = recent.last(where: { $0.0 == text && $0.1 == options }) { return cached.2 }
+    // 框选的短菜单名有时会被猜成未安装的语种。只在英文也是靠前候选、首选不明确时考虑英文。
+    static func ambiguousMenu(_ text: String) -> Bool {
+        let words = text.split(separator: " ")
+        guard (2...4).contains(words.count), words.allSatisfy({ word in
+            word.first?.isUppercase == true && word.allSatisfy { $0.isASCII && $0.isLetter }
+        }) else { return false }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let guesses = recognizer.languageHypotheses(withMaximum: 2)
+        return guesses[.english] != nil && (guesses.values.max() ?? 1) < 0.5
+    }
+
+    // 独立的键盘命令缺少上下文，Escape 容易被译成“逃生”。只给本机译文补充按键语义，保留 OCR 原文。
+    static func keyboardContext(_ text: String) -> String {
+        let command = #"(?m)^(Trigger|Press|Release|Hold|Tap|Send) (Escape|Caps Lock|Return|Enter|Tab|Shift|Control|Option|Command|Delete|Space)(?=[ \t]*(?:[({（][^\r\n]{1,4}[)}）])?[ \t]*$)"#
+        return text.replacingOccurrences(of: command, with: "$1 the $2 key", options: .regularExpression)
+    }
+
+    func translate(_ text: String, options: TranslationOptions, confirmedEnglish: Bool = false,
+                   fromRegion: Bool = false) async throws -> TranslationResult {
+        if let cached = recent.last(where: { $0.0 == text && $0.1 == options && $0.3 == fromRegion }) { return cached.2 }
         try Task.checkCancellation()
-        let source = confirmedEnglish ? "en" : Self.language(of: text)
+        var source = confirmedEnglish ? "en" : Self.language(of: text)
+        if fromRegion, options.provider == .apple, options.destination == .automatic,
+           source != "en", Self.ambiguousMenu(text) {
+            let availability = LanguageAvailability()
+            let to = Locale.Language(identifier: "zh-Hans")
+            if await availability.status(from: .init(identifier: source), to: to) != .installed,
+               await availability.status(from: .init(identifier: "en"), to: to) == .installed {
+                source = "en"
+            }
+            try Task.checkCancellation()
+        }
         var target = options.destination
         if target == .automatic { target = source.hasPrefix("zh") ? .english : .chinese }
         if text.utf8.count <= 4500 {
-            let result = try await translatePart(text, options: options, source: source, target: target)
+            let phrase = fromRegion && options.provider == .apple && source == "en" && target == .chinese
+                ? Self.keyboardContext(text) : text
+            let result = try await translatePart(phrase, options: options, source: source, target: target)
             // 仅缓存独立的短文本。长选区中的片段沿用整段的语向，不和单独取词共用缓存。
             if text.utf8.count <= 2048 {
                 if recent.count == 64 { recent.removeFirst() }
-                recent.append((text, options, result))
+                recent.append((text, options, result, fromRegion))
             }
             return result
         }

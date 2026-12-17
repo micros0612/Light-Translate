@@ -34,12 +34,14 @@ enum TriggerKey: String, CaseIterable {
 // 用事件时间戳判断长按。单击、组合键和空闲期间均无需定时器。
 struct TriggerGesture {
     enum Action: Equatable {
-        case pass, swallow, lookup(CGPoint), startText, plainText, selection(CGPoint)
+        case pass, swallow, readSelection(CGPoint), startText, plainText, selection(CGPoint)
         case begin, arm(CGPoint), draw(CGRect), edit(CGRect, CGRect), finish(CGRect), cancel
     }
     static let threshold: UInt64 = 200_000_000
     var key: TriggerKey = .fn
     var allowRegion = true
+    // 系统已返回图像，松键或进入框选时结束预览。
+    var frozenReady = false
     private var pressed: UInt64?
     private var leftStart: CGPoint?
     private var dragButton: CGEventType?
@@ -50,6 +52,7 @@ struct TriggerGesture {
     var waitingForHold: Bool { pressed != nil }
     var tracking: Bool { waitingForDrag || pressed != nil || leftStart != nil || dragButton != nil || editor != nil }
     mutating func reset() {
+        frozenReady = false
         pressed = nil
         leftStart = nil
         editor = nil
@@ -69,9 +72,11 @@ struct TriggerGesture {
         let pressedKey = flags.contains(key.flag)
         let modifiers: CGEventFlags = [.maskShift, .maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]
         let combined = !flags.intersection(modifiers.subtracting(key.flag)).isEmpty
-        let held = pressed.map { time >= $0 && time - $0 >= Self.threshold } ?? false
+        let held = pressed.map { frozenReady || (time >= $0 && time - $0 >= Self.threshold) } ?? false
+        let enter = type == .keyDown && (code == 36 || code == 76)
         // 触控板双指点按只发送一次右键按下和抬起。松开触发键后仍可单指拖选。
         if waitingForDrag {
+            if enter { return .swallow }
             if type == .keyDown || type == .otherMouseDown {
                 reset()
                 return .cancel
@@ -135,7 +140,8 @@ struct TriggerGesture {
                 } else if crop.limits.contains(p) {
                     editor?.begin(at:p)
                 } else {
-                    editor = RegionEditor(start:p,limits:screen)
+                    // 已经定格在起始屏幕。越屏点击不能改用另一块屏幕的实时画面。
+                    afterUp = .cancel
                 }
                 return .swallow
             }
@@ -154,11 +160,15 @@ struct TriggerGesture {
         if type == .flagsChanged {
             // 方向键等也会带 Fn 标志，只有对应物理键的修饰键事件才可开始计时。
             guard code == key.code, !combined else { pressed = nil; return .pass }
-            if pressedKey { pressed = time; return .pass }
+            if pressedKey {
+                if pressed == nil { pressed = time }
+                return .pass
+            }
             pressed = nil
-            return held ? .lookup(p) : .pass
+            return held ? .readSelection(p) : .pass
         }
-        if held && pressedKey && !combined {
+        if held && !combined {
+            // 已看到指定触发键的按下且尚未收到松开。部分右键事件不再携带 Fn/Option 标志。
             if type == .rightMouseDown && allowRegion {
                 pressed = nil
                 editor = RegionEditor(start:p,limits:screen)
@@ -166,7 +176,11 @@ struct TriggerGesture {
                 initialRightPress = true
                 return .begin
             }
-            if type == .leftMouseDown {
+            if frozenReady && type == .keyDown && code == 53 {
+                reset()
+                return .cancel
+            }
+            if type == .leftMouseDown && pressedKey {
                 pressed = nil
                 leftStart = p
                 return .startText
@@ -181,9 +195,9 @@ final class GlobalTrigger {
     var reachedHold: (CGPoint) -> Void = { _ in }
     var interruptHold: () -> Void = {}
     private var holdTimer: DispatchWorkItem?
-    var lookup: (CGPoint) -> Void = { _ in }
+    var readSelection: (CGPoint) -> Void = { _ in }
     var selected: (CGPoint) -> Void = { _ in }
-    var beginRegion: () -> Void = {}
+    var beginRegion: (CGPoint) -> Void = { _ in }
     var promptRegion: (CGPoint) -> Void = { _ in }
     private(set) var dragPoint: CGPoint?
     var showSelection: (CGRect?,CGRect?) -> Void = { _,_ in }
@@ -202,7 +216,7 @@ final class GlobalTrigger {
     private var activationObserver: NSObjectProtocol?
     private var needsEvents: Bool { gesture.tracking || displaying || resolving }
 
-    // 手势、异步取词和浮窗共用一次前台应用观察。结束后不再接收日常切换事件。
+    // 手势、异步选区查询和浮窗共用一次前台应用观察。结束后不再接收日常切换事件。
     private func observeOrigin(_ needed: Bool) {
         let center = NSWorkspace.shared.notificationCenter
         if !needed {
@@ -316,7 +330,7 @@ final class GlobalTrigger {
         if CGEvent.tapIsEnabled(tap: tap) != needed { CGEvent.tapEnable(tap: tap, enable: needed) }
     }
 
-    // 事件回调不做跨进程取词、截图或网络请求，也不解析输入的字符。
+    // 事件回调不做跨进程读取文字、截图或网络请求，也不解析输入的字符。
     private func consume(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             // macOS 也会异步报告本程序主动停用的端口。两端状态仍符合当前手势时，
@@ -336,6 +350,7 @@ final class GlobalTrigger {
         let code = (type == .flagsChanged || type == .keyDown) ? event.getIntegerValueField(.keyboardEventKeycode) : 0
         let point = event.location
         let wasWaiting = gesture.waitingForHold
+        let pendingHold = holdTimer != nil
         let tracking = gesture.tracking
         defer { if tracking != gesture.tracking { updateTracking() } }
         let down = type == .leftMouseDown || type == .rightMouseDown
@@ -343,23 +358,34 @@ final class GlobalTrigger {
         let screen = needsScreen ? ScreenSpace.display(at:point).map { ScreenSpace.flip($0.frame) } ?? .infinite : .infinite
         let action = gesture.handle(type, flags:event.flags, code:code, point:point, time:event.timestamp,
                                     screen:screen, clicks:down ? event.getIntegerValueField(.mouseEventClickState) : 1)
-        if !wasWaiting && gesture.waitingForHold { scheduleHold() }
+        if !wasWaiting && gesture.waitingForHold {
+            interruptHold()
+            scheduleHold()
+        }
         if wasWaiting && !gesture.waitingForHold {
             holdTimer?.cancel()
             holdTimer = nil
-            // 松键由同一请求收尾，其他手势撤销未完成的选区查询。
+            // 直接松键保留已发出的选区查询。开始拖动或取消后，迟到的查询不能覆盖框选。
             switch action {
-            case .lookup: break
+            case .readSelection: break
             default: interruptHold()
+            }
+            // 拖动和触控板框选都要接手原帧。切勿在原应用的弹窗消失后重截。
+            gesture.frozenReady = false
+            switch action {
+            case .begin, .arm: break
+            default: showSelection(nil,nil)
             }
         }
         switch action {
-        case .lookup, .selection, .finish:
+        case .readSelection, .selection, .finish:
             guard isAtOrigin else { cancelGesture(); dismiss(); return false }
         default: break
         }
         switch action {
-        case .lookup(let point): lookup(point)
+        case .readSelection(let point):
+            // 恰好达到门槛就松开时，定时器可能尚未执行。只补这一次选区查询。
+            if pendingHold { readSelection(point) }
         case .startText, .plainText, .selection:
             // 只从选字鼠标事件去掉当前触发键，保留其余修饰键和普通快捷键。
             if action == .startText { dismiss() }
@@ -368,6 +394,7 @@ final class GlobalTrigger {
         case .begin:
             dragPoint = nil
             dismiss()
+            beginRegion(point)
             return true
         case .arm(let point):
             dragPoint = nil
@@ -382,9 +409,7 @@ final class GlobalTrigger {
             showSelection(rect,bar)
             return true
         case .finish(let rect):
-            // 确认后才预启动识别进程，与撤下选框和单次截屏并行。调整或取消都不启动。
-            beginRegion()
-            showSelection(nil,nil)
+            // 把定格帧移交识别后再清空选框。此处不能先走取消路径。
             translateRegion(rect)
             return true
         case .cancel:

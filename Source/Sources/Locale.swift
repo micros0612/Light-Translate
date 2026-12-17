@@ -14,9 +14,9 @@ enum LanguageUI {
     }
     static var permissionDetail: String {
         if #available(macOS 27.3, *) {
-            return L("Allows control of your Mac and access to app data.", "允许控制整台 Mac 并访问应用数据，用于取词和响应快捷键。")
+            return L("Allows control of your Mac and access to app data.", "允许控制整台 Mac 并访问应用数据，用于读取选中文字和响应快捷键。")
         }
-        return L("Read selected text and respond to the trigger key.", "读取选区与指针下的单词，响应快捷键。")
+        return L("Read selected text and respond to the trigger key.", "读取选中的文字，响应快捷键。")
     }
     static var screenPermission: String { L("Screen & System Audio Recording", "录屏与系统录音") }
 }

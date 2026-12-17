@@ -249,7 +249,7 @@ final class ResultPanel: NSObject {
             tint.apply(solid: solid)
         }
         heading.stringValue = answer.map { "→ " + $0.target.title } ?? (pending ? L("Working…","正在处理") : LanguageUI.name)
-        window.title = answer != nil ? L("Light Translate · Result", "轻译 · 翻译结果") : (pending ? L("Light Translate · Working", "轻译 · 正在处理") : L("Light Translate · Notice", "轻译 · 提示"))
+        window.title = answer != nil ? L("Light Translate Result", "轻译结果") : (pending ? L("Light Translate is translating", "轻译正在翻译") : L("Light Translate Notice", "轻译提示"))
         if let duration, UserDefaults.standard.bool(forKey:"showTiming") {
             if latency == nil {
                 let label = NSTextField(labelWithString: "")
