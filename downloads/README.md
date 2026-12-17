@@ -1,57 +1,65 @@
-# 轻译 1.10.3（构建 25）
+# Light Translate 1.10.3
 
-[下载 Apple Silicon 版](Light-Translate-1.10.3-arm64.zip?raw=1)　[校验码](SHA256SUMS)　[观看演示](../assets/demo.mp4?raw=1)　[安装与隐私](../README.md#安装与隐私)
+**Build 25** for Apple Silicon running macOS 26 or later.
 
-## 本次更新
+[**Download for Mac**](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/Light-Translate-1.10.3-arm64.zip) &nbsp; [SHA-256](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/SHA256SUMS) &nbsp; [Watch the demo](../assets/demo.mp4?raw=1) &nbsp; [Installation and permissions](../Source/README.md#installation)
 
-- 按住触发键满 200 毫秒开始请求当前屏幕的一帧。看到定格提示后直接右键拖框，即使原菜单随后收起，轻译仍使用同一帧翻译。框好后按回车确认，Esc 取消。
-- 改进从按钮和菜单项上开始右拖的行为。在 Raycast 的 Light Theme 按钮上实测，能直接从原按钮拖框并译出菜单文字。部分自绘控件、受保护画面或取帧前已经关闭的浮层仍可能无法识别。
-- 选中文字后长按即可翻译，也可长按后用左键拖选。移除悬停取词，避免指向有字的按钮时误触发。
-- 确认框选时只复制框内像素，取消后释放定格画面。单次确认或取消都无需重复截取整个显示器。
+## What changed
 
-| 定格菜单 | 调整选框 | 查看译文 |
+- **Freeze a menu.** Hold the trigger key for 200 ms to request a single frame. Once **Screen frozen** appears, you can right-drag from a button, even if its popover closes. Press Return to translate or Esc to cancel.
+- **Select exactly what you mean.** Highlight text before holding the key, or hold it first and left-drag. Build 25 removes automatic word lookup on hover, so pointing at a label no longer triggers a translation.
+- **Adjust the crop without another capture.** Resizing the box keeps the original frame. Confirming copies only the selected pixels. Cancelling releases the frame.
+
+| Freeze | Select | Translate |
 | :---: | :---: | :---: |
-| [![按住 Fn 暂存菜单画面](../assets/frozen.png)](../assets/frozen.png) | [![从按钮开始右拖出选框](../assets/menu.png)](../assets/menu.png) | [![轻译将 Save Changes 译为保存更改](../assets/menu-result.png)](../assets/menu-result.png) |
+| [![A menu preserved on screen](../assets/frozen.png)](../assets/frozen.png) | [![A selection drawn from the menu button](../assets/menu.png)](../assets/menu.png) | [![The translation of Save Changes](../assets/menu-result.png)](../assets/menu-result.png) |
 
-## 校验安装包
+We verified the button gesture on the Light Theme popover in Raycast. Custom controls, protected content, and menus that close before the frame arrives can still prevent capture.
 
-预编译应用适用于 Apple Silicon 和 macOS 26 及以上，采用本地签名，未经 Apple 公证。请确认来源。在下载目录执行以下命令，将结果与[此版本的校验码](SHA256SUMS)核对。
+## Verify the download
+
+The app is locally signed and has not been notarized by Apple. macOS may prevent it from opening. Download the ZIP and [SHA256SUMS](SHA256SUMS) to the same folder. In that folder, run the following command.
 
 ```sh
-shasum -a 256 Light-Translate-1.10.3-arm64.zip
+shasum -a 256 -c SHA256SUMS
 ```
 
-本次沿用 1.10.3 的下载文件名。可通过 [构建 25 标签](https://github.com/micros0612/Light-Translate/tree/v1.10.3-build25) 核对版本。需要回退时，退出新版，用[构建 20](https://github.com/micros0612/Light-Translate/tree/v1.10.3/downloads)完整替换应用。切换版本后 macOS 可能要求重新授权。
+The expected result is `Light-Translate-1.10.3-arm64.zip: OK`. Builds 20 and 25 share a filename. Use the checksum from the [Build 25 release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25) before installing.
 
-## 一小时实测
+To roll back, quit Light Translate and replace the entire app with [Build 20](https://github.com/micros0612/Light-Translate/tree/v1.10.3/downloads). macOS may ask for permission again.
 
-构建 25 正常运行在一台 10 核 Apple Silicon Mac 上，系统为 macOS 27.3，使用 Apple 本机翻译。按约 1 秒间隔采样，含起止点共 3,601 个有效样本，期间无进程重启或采样中断。下表按观察开始后的分钟数分段。
+## Performance
 
-| 时段 | 平均 CPU | CPU 峰值 | 主程序内存中位数 | 主程序内存峰值 | 含识别进程的内存峰值 |
+We sampled Build 25 on a 10-core Apple Silicon Mac running macOS 27.3 with Apple Translation. The hour included **3,601 samples** at roughly one-second intervals, including both endpoints. The app ran continuously with no gaps in the samples.
+
+| Elapsed time | Mean CPU | Peak CPU | Median app memory | Peak app memory | Peak with OCR |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 0–15 分钟 | 0.214% | 17.87% | 31.61 MiB | 68.66 MiB | 111.83 MiB |
-| 15–30 分钟 | 0.001% | 0.04% | 31.61 MiB | 31.61 MiB | 31.61 MiB |
-| 30–45 分钟 | 0.023% | 4.34% | 31.61 MiB | 32.74 MiB | 32.74 MiB |
-| 45–60 分钟 | 0.002% | 0.11% | 31.56 MiB | 31.56 MiB | 31.56 MiB |
-| **整小时** | **0.060%** | **17.87%** | **31.61 MiB** | **68.66 MiB** | **111.83 MiB** |
+| 0–15 min | 0.214% | 17.87% | 31.61 MiB | 68.66 MiB | 111.83 MiB |
+| 15–30 min | 0.001% | 0.04% | 31.61 MiB | 31.61 MiB | 31.61 MiB |
+| 30–45 min | 0.023% | 4.34% | 31.61 MiB | 32.74 MiB | 32.74 MiB |
+| 45–60 min | 0.002% | 0.11% | 31.56 MiB | 31.56 MiB | 31.56 MiB |
+| **Full hour** | **0.060%** | **17.87%** | **31.61 MiB** | **68.66 MiB** | **111.83 MiB** |
 
-- CPU 按轻译主程序和识别进程累计的用户态及内核态用时计算，单个逻辑核心满载为 100%。峰值取约 1 秒区间的最高平均值。按 10 个逻辑核心等权折算，整机 CPU 时间占比平均约 0.006%，峰值约 1.79%。该换算未考虑性能核与能效核的算力差异。
-- 内存使用物理占用量，1 MiB 为 1,048,576 字节。合计峰值取同一采样点两进程之和，共享资源可能重复计量。统计不含系统翻译服务、窗口合成或 GPU。采样可能遗漏短时峰值。
-- 识别进程出现在 20 个采样点，均在前 15 分钟。绝大部分采样处于轻负载，连续翻译时的开销会不同。监测只保留资源计数，无法据此还原截图和取消次数。
-- 主程序前后五分钟的内存中位数分别为 31.41 和 31.56 MiB。开始时及此后每 15 分钟共运行 5 次系统泄漏检查，均未检出泄漏。后 4 次检查中，定格对象、框选视图和译文面板的存活数均为零，CGImage 数量稳定在 104。
+**Workload.** The OCR helper was present in 20 samples, all in the first 15 minutes. The app spent most of the hour idle. The resource counters do not tell us how many translations or cancellations took place.
 
-## 重复截图与取消
+**CPU.** The measurements include user and kernel time for the app and its OCR helper. One fully occupied logical core counts as 100%. The peak is the highest average over a single sampling interval. Dividing by 10 gives an approximate 0.006% average and 1.79% peak across the machine. This treats performance and efficiency cores equally.
 
-另用测试程序自己的窗口生成 3840 × 2160 画面，分别运行 **144 次框选翻译、144 次取帧后取消、24 次取帧中途取消**。翻译时核对选区像素范围、原文和中文结果。13 个检查点均未检出泄漏，所有受跟踪的原图、画布和裁剪图最终均已释放。
+**Memory.** We measured physical footprint in MiB (1,048,576 bytes). The combined peak sums the two processes at the same instant. Shared resources may count twice. These measurements exclude system translation services, window compositing, and GPU work. Brief spikes can fall between samples.
 
-这组隔离测试与上表的日常使用分开进行。本轮未观察到随截图次数持续增长的图像占用。结果只代表这台设备和本次负载，不能排除其他应用、屏幕配置或长时间运行中的问题。
+**Leak checks.** Median app memory was 31.41 MiB in the first five minutes and 31.56 MiB in the last five. The macOS `leaks` tool found no leaks at the start of the hour or at any of the four 15-minute checks. At those four checks, no frozen frames, selection views, or result panels remained live. The `CGImage` count stayed at 104.
 
-## 从源码验证
+## Repeated 4K captures
 
-需要支持 macOS 26.4 或更新 SDK 的 Apple 命令行工具或 Xcode。在仓库根目录运行，使用尚不存在的输出目录。
+A separate test used a 3840 × 2160 image in a controlled window. It covered **144 region translations** and **168 cancellations**. Of those cancellations, 144 came after capture and 24 while capture was in progress. For each translation, the test checked crop boundaries, recognized text, and the Chinese translation.
+
+All tracked source images, canvases, and crops were released. None of the 13 checks detected a leak. These results cover this Mac and these workloads. Other apps, display setups, and longer sessions may behave differently.
+
+## Run the code checks
+
+With Xcode or Apple command line tools providing the macOS 26.4 SDK or later, run this from the repository root with a fresh output directory.
 
 ```sh
 bash Tests/verify.sh build/check-25
 ```
 
-构建脚本会验证应用签名，并运行基础行为、识别进程通信、设置与译文、触发键和定格图像测试。脚本不会安装应用。上面的一小时监测及 4K 压力测试是另行完成的本机检查。
+The script checks the signature, core behavior, OCR communication, settings, translations, trigger keys, and frozen frames. It does not install the app. The hour of monitoring and the 4K workload were separate tests.

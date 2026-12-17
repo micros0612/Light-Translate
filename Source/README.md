@@ -1,121 +1,125 @@
-# Light Translate 1.10.3（轻译）
+# Light Translate
 
-macOS 26 及以上的原生菜单栏翻译工具。构建 25 的预编译包面向 Apple Silicon。默认英文，可在 General → App Language 切换简体中文。关闭设置窗口后仍可从菜单栏的文字气泡进入设置。
+[Download for Mac](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/Light-Translate-1.10.3-arm64.zip) &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25) &nbsp; [Performance](../downloads/README.md#performance) &nbsp; [Build from source](#build-from-source)
 
-## 构建 25 的定格框选
+Light Translate runs in the macOS menu bar. It opens in English. To change the interface language, choose **General → App Language**. This setting is independent of the translation direction.
 
-**翻译文字**有两种方式。先正常选中单词或句子，再按住触发键满 **200 毫秒**，无需松开就会开始翻译。也可以先长按触发键，再按住左键拖选文字，松开鼠标翻译。轻译只读取原应用提供的选中文字，不自动读取指针下的单词。
+## Installation
 
-**翻译浮框**时，打开菜单，把指针放到目标所在屏幕。按住触发键看到 **Screen frozen／画面已定格**，直接右键拖框。松开后调整范围，按回车翻译，按 Esc 取消。框选前不用按回车。即使菜单随后收起，框选和识别也使用同一帧。
+1. On an Apple Silicon Mac running macOS 26 or later, [verify the ZIP](../downloads/README.md#verify-the-download). The prebuilt app uses a local signature. It has no Developer ID signature or Apple notarization, so macOS may block it.
+2. Quit the old version, unzip the download, and move **Light Translate.app** to Applications. Keep the app bundle intact so the main app and its text recognition helper use the same communication format.
+3. Open Light Translate and click the speech bubble in the menu bar. In **General**, check **English & Chinese**. If needed, click **Download** and confirm the system prompt. Once the status reads **Ready**, you can use Apple Translation offline for this language pair.
+4. In **General → Trigger Key**, choose **Fn**, **Left Option**, or **Right Option**. Changes take effect immediately. New installs use Fn. An existing Option preference carries over.
 
-- 开启「框选翻译」且具备录屏权限时，按住触发键 200 毫秒即开始请求一帧。直接松开触发键会放弃该帧。没有选区时不弹出译文。关闭框选后不会因长按暂存整屏。
-- 定格图只在内存中使用。框选确认后独立复制选区像素，取消、切换应用或桌面、休眠时撤下画面并取消待处理请求。快速确认会等待原帧，截取失败会提示重试。
-- 指针停在可识别的按钮、弹出按钮或菜单项上时，轻译在收到原帧并确认没有选中文字后，让定格窗口接收鼠标和键盘焦点。此时原浮层可能会收起，即使未开始框选也不会自动重新打开。普通文字区域仍可以左拖选字。轻译只使用查询选区时原应用已返回的控件类型。自绘控件若没有提供类型，仍按普通区域处理。
-- 只定格触发时指针所在的显示器。框选中跨屏需取消重来。通过菜单栏直接进入框选时，从该入口请求截图。
-- 定格只能保留系统实际返回的画面。如果菜单在按键之初或取帧完成前已消失，轻译无法还原它。
+Some keyboards handle Fn in hardware. If your Mac does not receive the key, or the Globe key switches input sources, opens emoji, or starts dictation, try either Option key. Light Translate leaves your [macOS keyboard settings](https://support.apple.com/guide/mac-help/-kbdm162/mac) unchanged.
 
-## 触发键
+[![General settings with Fn selected and the English and Chinese language packs ready](../assets/overview.png)](../assets/overview.png)
 
-在 **通用 → 触发按键** 中可选 Fn、左 Option 或右 Option。首次使用默认 Fn（部分键盘标为 fn / 🌐）。旧版明确选过的左右 Option 会保留。切换即时生效，退出重开后保留选择。长按门槛仍为 200 毫秒。
+## Permissions
 
-轻译只对系统报告的对应修饰键响应，不更改 macOS 键盘设置。部分外接键盘在硬件内处理 Fn，不会向 Mac 发送该键。如果 Fn 触发了系统的切换输入法、表情或听写，或键盘不发送 Fn 事件，可在轻译中选择左或右 Option。参见 [Apple 键盘设置说明](https://support.apple.com/en-kz/guide/mac-help/-kbdm162/mac)。
+**Manual translation requires neither permission.** Choose **Translate Text**, enter text, and press Command–Return.
 
-## 安装与更新
+| Feature | Access required |
+| --- | --- |
+| Global shortcuts and selected text | **System & App Protection Override** on macOS 27.3. This allows control of the Mac and access to app data. The app labels this permission **Device Control & Data Access** on 27.0–27.2 and **Accessibility** on macOS 26. |
+| Region translation | The above permission plus **Screen & System Audio Recording**. The app requests a single frame of the display under the pointer. It does not record audio. |
 
-- [预编译包](../downloads/README.md)适用于 Apple Silicon。预编译应用仅做了本地签名，未使用 Developer ID 签名或经 Apple 公证。请确认来源，或检查源码后自行构建。
-- 更新前退出上一版。应用首次取得两项权限后，会用合成文字准备一次高精度 OCR。准备期间可以翻译已选文字。
-- 主程序与识别进程需要来自同一版本，请保持应用包完整。框选可以跨越同一显示器的多个窗口。
+Use **Allow…** in General for the features you want. Review the app name in System Settings, reopen Light Translate if prompted, then click **Check Again**. After initial setup, the app prepares accurate recognition using synthetic text. You can translate selected text while this runs.
 
-## 选区、框选及回收
+## Gestures
 
-- 长按满 200 毫秒立即检查已有选区。有选区时开始翻译，无选区时可直接右键拖框或左键选字。拖动开始后停止未完成的选区检查，避免迟到的结果遮挡选框。
-- 读取选区时直接查询前台应用，优先取文档的跨行选区。支持网页富文本的文字标记范围和多个选区范围。仅沿指针、焦点所在控件的祖先查找。第三方应用若未开放选区信息，可能仍取不到完整内容。
-- 未选中文字时，长按后直接松键不会弹窗。左拖后原应用没有提供可读选区时，可按提示改用框选。微信临时复制默认关闭，不沿用旧版本的开关。苹果邮件不使用临时复制。
-- 选框四角为圆角方块，四边为短柄，命中时变色并切换方向光标。框内拖动位置，框外重新选择。关闭后约 4 秒回收选框窗口，10 秒回收译文窗口与会话，识别进程空闲约 6 秒后退出。
-- 窄幅、单行英文的快速识别关闭语言纠正，低置信度或其他版式仍可走高精度识别。拼写、人名和标点需留意核对。
+A tap does nothing. Hold the trigger key for **200 ms** before starting a gesture.
 
-## 立即使用
+| Action | Gesture |
+| --- | --- |
+| Translate selected text | Select a word or passage, then hold the key. Translation begins without waiting for key release. |
+| Select while holding | Hold the key, then drag with the left mouse button. Once dragging begins you can let go of the key. Release the mouse to translate. |
+| Capture a menu | Open the menu and hold the key. When **Screen frozen** appears, right-drag to draw a box. You can start on the button that opened the menu. |
+| Use a trackpad | Enable two-finger secondary click in macOS. Hold the key, tap with two fingers, then release the key. When prompted, press and drag with one finger. |
+| Change the region | Drag a corner or edge to resize. Drag inside the box to move it or outside to draw a new one. |
+| Translate or cancel | Press Return, click **Translate**, or double-click inside the box to translate. Press Esc or click **Cancel** to discard the capture. |
+| Use the result | Listen to the original, copy the translation, or open settings. Scroll longer passages. Press Esc or click outside to dismiss. |
+| Pause shortcuts | Choose **Pause** in the menu bar. Manual translation remains available. Choose **Resume** to restore shortcuts. |
 
-- 默认显示英文。在 **General → App Language** 选择「简体中文」。在 **General → Trigger Key** 选择 Fn 或左、右 Option。轻点触发键不翻译。
-- 在 General 的授权行点 **Allow…**。macOS 27.3 的控制项目名为 **System & App Protection Override**（系统与App保护覆盖），27.0 到 27.2 为 **Device Control & Data Access**，macOS 26 为 **Accessibility**。开启保护覆盖后，系统允许控制整台 Mac 和访问应用数据。请核对授权对象。仅使用手动输入时无需授予全局控制。
-- 框选还需为同一应用开启 **Screen & System Audio Recording**（录屏与系统录音）。使用定格时仅请求指针所在显示器的单帧，不录音。按系统提示重新打开应用，点击 **Check Again**。
-- 默认使用 **Apple Translation**。English & Chinese 已显示 **Ready** 时无需下载。需要时点 Download，由本人确认系统下载，也可在系统设置的「通用 → 语言与地区 → 翻译语言」管理离线包。详见 [Apple 的翻译说明](https://support.apple.com/zh-cn/guide/mac-help/mchldd8b3c15/27/mac/27)。
-- 不开全局权限也可用 **Translate Text**，输入文字并按 ⌘↩。切换翻译服务时在 **Translation** 中选好引擎、目标语言和接口，填写所需凭据并点击 **Save & Use**。
+### Capturing a disappearing menu
 
-## 操作
+Enable **Translate Region** in General. At the hold threshold, the app requests one frame from the display under the pointer. Wait for **Screen frozen** before you right-drag. A menu may close when the overlay takes focus, but the selection still uses that first frame. If you let go without starting a selection, the app discards the frame. You can also choose **Translate Region…** in the menu bar.
 
-长按从按下当前触发键开始计时，达到 **200 毫秒** 后再按鼠标。与其他翻译工具并用时尽量错开触发键。
+The app uses the control type returned during its selection check. A recognized button or menu item can hand focus to the overlay after the frame arrives and the app confirms there is no selected text. Ordinary text still supports left-dragging. Custom controls may omit their type, and the app cannot recover a menu that vanished before the capture.
 
-| 要做的事 | 手势 |
-|---|---|
-| 翻译已选文字 | 正常选中单词或句子，按住触发键满 200 毫秒即可，无需先松键 |
-| 左键选字 | 长按触发键后左键拖选文字，松开鼠标翻译。拖动中可先松开触发键。需要原应用提供可读取的选区 |
-| 触控板框选 | 在系统已开启双指辅助点按时，长按触发键后双指轻点一次，松开触发键。出现拖动提示后，从任意起点单指按下并拖动，抬手调整。也可用菜单栏的 Translate Region… |
-| 鼠标截图翻译 | 开启 Translate Region，按住触发键等待画面定格，再右键拖框，松开进入调整 |
-| 调整截图范围 | 拖边或角改尺寸，拖框内移动，框外拖动重画。范围限制在定格的屏幕。调整时保持原帧 |
-| 确认或取消 | 按 Return、点 Translate 或双击框内，从原帧裁剪选区送入识别。按 Esc 或点 Cancel 放弃 |
-| 处理浮窗 | 扬声器读原文、复制按钮复制译文、齿轮打开设置。点击外部或按 Esc 关闭，长文可滚动 |
-| 暂停或恢复 | 通过菜单栏 Pause / Resume 停用或启用全局监听，手动翻译仍然可用 |
+Resizing never requests a second frame. To switch displays, cancel and start again. Cancelling, switching apps or Spaces, or putting the Mac to sleep dismisses the overlay and cancels pending work. Turning off **Translate Region** prevents the long press from capturing a full frame.
 
-**Appearance** 中可选 Frosted 毛玻璃或 Solid 纯色。窗口跟随系统深浅模式，浮窗尊重「减弱动态效果」和「降低透明度」。Show processing time 默认关闭，开启后显示发起处理到取得译文的耗时，不包含长按、拖动、调整、最终绘制时间。
+### When an app hides its selection
 
-## 引擎与配置
+Light Translate asks the frontmost app for its current selection. It supports multiline selections, web text markers, and multiple ranges where available. It checks the controls under the pointer and at keyboard focus, plus their ancestors. Starting a drag cancels any pending lookup. Hovering over a word does not translate it.
 
-默认把中文译成英语，其他语言译成简体中文。也能固定为简体中文、英语、日语、韩语、法语、德语或西班牙语。短词和中英混排的语种判断可能出错。
+Some apps draw a highlight without exposing the text. Use region translation in that case. Light Translate skips selection reads in recognized password fields. Avoid drawing a box over sensitive information.
 
-| 服务 | 用户填写 | 发送方式 |
-|---|---|---|
-| [Apple 本机翻译](https://developer.apple.com/documentation/translation/translationsession) | 下载所需的两种语言 | 本机 Translation 框架，未安装时给出提示 |
-| [百度通用文本翻译](https://fanyi-api.baidu.com/product/113) | APP ID、密钥 | 表单 POST，按[签名说明](https://developer.baidu.com/article/detail.html?id=3863400)用原文和随机盐计算 MD5，再编码。本版按 4,500 个 UTF-8 字节分段 |
-| [Google Cloud Translation Basic v2](https://docs.cloud.google.com/translate/docs/reference/rest/v2/translate) | 已启用翻译服务的 API Key | JSON POST，使用 [X-Goog-Api-Key 请求头](https://docs.cloud.google.com/docs/authentication/api-keys-use) |
-| [DeepL Free / Pro](https://developers.deepl.com/docs/getting-started/auth) | 对应版本的 API Key | 两个独立地址，使用 DeepL-Auth-Key 鉴权和[文本翻译 JSON](https://developers.deepl.com/api-reference/translate/request-translation) |
+**Use Temporary Copy in WeChat This Session** is off at every launch. When enabled, it sends one copy command only if WeChat is in front, you request a translation, and the selection is unavailable. It skips images, files, and items marked confidential. It tries to restore the clipboard, but timing, focus changes, clipboard managers, and cross-device sync can affect or retain the contents. Avoid this option for sensitive conversations. Apple Mail never uses this fallback.
 
-默认地址已填好。自定义地址需包含完整 HTTPS 请求路径，且兼容所选引擎的请求和返回格式。不能带查询参数、密钥或用户名，不跟随重定向。服务商和接口地址共同决定钥匙串条目。换地址时重新输入相应凭据，保存后输入框留空。同一已保存地址不改凭据时留空即可。密钥无需添加鉴权前缀。
+## Translation settings
 
-## 邮件、微信选区与隐私
+Automatic mode translates Chinese into English and other languages into Simplified Chinese. You can choose a fixed target of Simplified Chinese, English, Japanese, Korean, French, German, or Spanish. Detection can be unreliable for very short or mixed-language text.
 
-选中文字后长按触发键。部分应用只画出高亮，未向系统提供可读取的文字。可直接长按后拖框，或从菜单栏选择 Translate Region… 手动框选。
+Open **Translation**, choose a provider and target, enter any required details, then click **Save & Use**.
 
-菜单栏 **Use Temporary Copy in WeChat This Session**（本次运行允许微信临时复制）每次启动均关闭。开启后，仅在微信位于前台、主动触发翻译且读取不到选区时，尝试向微信发送一次复制指令。为尽量保留原剪贴板，遇到图片、文件、标记为机密的条目等会跳过。检测到新文字后尝试还原原内容。焦点切换、复制延迟、其他应用并发复制等情况可能使还原失败或内容错误。剪贴板管理器、跨设备剪贴板可能保留或同步内容。请勿在敏感对话中启用。在线引擎会收到所取文字。
+| Provider | Setup | How it works |
+| --- | --- | --- |
+| [Apple Translation](https://developer.apple.com/documentation/translation/translationsession) | Install the source and target languages. | Translates on your Mac. Missing language packs prompt a download. |
+| [Baidu Translate](https://fanyi-api.baidu.com/product/113) | App ID and secret | Signed form requests, split at 4,500 UTF-8 bytes. [Signing details](https://developer.baidu.com/article/detail.html?id=3863400) |
+| [Google Cloud Translation Basic v2](https://docs.cloud.google.com/translate/docs/reference/rest/v2/translate) | API key with translation enabled | JSON requests with the [X-Goog-Api-Key header](https://docs.cloud.google.com/docs/authentication/api-keys-use). |
+| [DeepL Free or Pro](https://developers.deepl.com/docs/getting-started/auth) | API key for your plan | Separate endpoints with DeepL authentication and [JSON translation requests](https://developers.deepl.com/api-reference/translate/request-translation). |
 
-## 性能和隐私
+The default endpoints are prefilled. A custom endpoint must include the full HTTPS path and support the selected provider’s request and response formats. Omit usernames, credentials, and query parameters from the URL. The app does not follow redirects.
 
-[构建 25 的 CPU 和内存实测](../downloads/README.md#一小时实测)包含一小时日常使用数据和独立的 4K 反复截图及取消测试。
+Keychain entries are specific to the provider and endpoint. Enter a key without its authentication prefix. Fields clear after saving. Leave them blank to reuse the current credentials at the same endpoint, or enter credentials again after changing the address.
 
-- 临时画面的内存与分辨率有关。按每像素 4 字节估算，2560 × 1664 约 16.25 MiB，3840 × 2160 约 31.64 MiB。图层、裁剪和识别还会产生额外占用。
-- Apple 自动互译下，框选出的 2 至 4 个首字母大写的英文式单词有时会被误判为其他语言。仅在首选语种置信度低、英文位列前两位、原语言对未安装且英中语言包已安装时，优先尝试英译中。极短菜单名仍可能被误判。Apple 本机框选英译中会为部分独立按键指令补充按键语境，保留识别原文。小号键帽符号（如 ⇪）可能识别有误。
+Online providers receive selected, recognized, or typed **text**. Images stay on the Mac. Light Translate never falls back to a cloud provider automatically. It splits long passages at character, sentence, space, or line boundaries, keeps the translation direction, and joins the results. Online requests can incur charges or hit rate limits.
 
-- 闲置时只接收修饰键变化，不设轮询定时器、不监听剪贴板、不记录翻译历史。只在长按候选期间、选框调整和结果显示时接收相关事件。框选拖动按屏幕刷新率合并多余事件，最多每秒 60 帧，停止后不持续重绘。
-- 主程序通过 macOS ScreenCaptureKit 按需截取。框选只将确认范围内的像素经匿名管道交给应用内的 LightOCR，使用 Apple Vision 识别。确认框选后才准备识别进程，输入小图时先尝试单行英文快速识别。不符合条件的版式仍可转到多语种高精度识别。模糊、小字、混排或受保护画面可能无法识别。
-- 相同坐标不代表内容相同。小图使用像素摘要及图像格式比对，最多复用 8 秒内的 8 份识别文字。识别缓存只保存摘要和文字，识别进程闲置退出时清空。独立短文本的译文最多缓存 64 条，保存服务设置时会重建翻译器。退出进程清空内存。
-- Apple 本机翻译使用系统语言包。在线翻译会把识别、选取或输入的**文字**发给所选服务，图片留在本机。不会在失败时自动切换到云服务。已识别的密码控件不读取文字选区，请勿框选敏感信息。
-- 长选区按完整字符、句尾、空格及换行分段，沿用整段的翻译方向，依次提交并合并。服务本身、可用内存和原应用提供的选区仍有限制。长文使用云服务可能产生多次计费请求或触发限流。
+## Appearance
 
-衡量资源开销时将 QingTranslate 和 LightOCR 合计。内存看物理占用量和峰值，1 MiB 为 1,048,576 字节。CPU 看一段时间累计的用户态与内核态用时。1 秒内耗用 10 毫秒 CPU 相当于平均占用一个逻辑核心的 1%。静止时可以看到 0.0%，触发、合成、识别和翻译均有成本。统计不含系统服务、GPU 或其他应用。单次识别和翻译不能保证每秒低于 1%。
+Choose **Frosted** or **Solid**. Both follow the system appearance. Result panels respect Reduce Motion and Reduce Transparency. **Show processing time** measures the interval from processing to receipt of the translation. It excludes the hold gesture, selection, adjustment, and final drawing time.
 
-## 更新和回退
+## How LightOCR works
 
-没有在线更新器。请完整保留应用包，两个进程的通信格式必须匹配。回到上一版时，退出新版再打开保留的旧版。偏好和钥匙串账户名称沿用，系统权限及钥匙串访问可能需要本人再次确认。
+LightOCR is the small Swift helper bundled with Light Translate. It runs [Apple Vision](https://developer.apple.com/documentation/vision/recognizing-text-in-images) on your Mac. The helper extracts text. The main app sends that text to the translation provider you selected.
 
-## 从源码构建
+1. The main app uses ScreenCaptureKit to capture one frame in memory. A four-byte pixel buffer alone takes about 16.25 MiB at 2560 × 1664 or 31.64 MiB at 3840 × 2160. Layers, cropping, and recognition need extra memory.
+2. When you confirm, the app copies just the selected pixels and sends them through a local pipe to LightOCR. A narrow crop may qualify for a fast, single-line English pass without language correction. If that result is uncertain, Vision runs accurate multilingual recognition.
+3. LightOCR returns the recognized text through a second pipe. To avoid repeating work on identical small crops, the app can hold up to eight recent results for eight seconds. The cache contains image digests, format details, and text. The worker exits and the cache clears after about six idle seconds.
 
-在本说明所在的 `Source` 目录执行下列命令，参数为一个新的输出目录。已有同名应用时构建会停止。构建机需要支持 macOS 26.4 或更新 SDK 的 Apple 命令行工具或 Xcode。产物面向构建机的 CPU 架构。没有第三方包。
+Small glyphs, blurred text, names, punctuation, mixed scripts, and protected content can be difficult to recognize. For short, ambiguous menu titles, automatic mode may retry as English when the detected language pair is unavailable and English–Chinese is installed. For some keyboard commands, Apple Translation receives extra context while the panel preserves the original wording.
+
+The app keeps up to 64 short translations in memory and writes no translation history. Saving provider settings rebuilds the translator. Selection and result windows are released after roughly four and ten idle seconds, respectively. While idle, the app listens for modifier changes without polling the clipboard. Drag updates follow the display refresh rate up to 60 frames per second.
+
+[See the one-hour measurements and the 4K capture tests](../downloads/README.md#performance). Include both `QingTranslate` and `LightOCR` when measuring the app’s CPU time and memory footprint.
+
+## Updates and rollback
+
+Updates are manual. Quit the running version before replacing the complete app bundle. To roll back, install a [previous build](https://github.com/micros0612/Light-Translate/tree/v1.10.3/downloads). The app uses the same preference and Keychain names across builds. Changing the signature or location can cause macOS to request permissions or Keychain access again.
+
+## Build from source
+
+Use Xcode or Apple command line tools with the macOS 26.4 SDK or later. From the repository root, use fresh output directories.
 
 ```sh
-./build.sh "../build/local"
+bash Source/build.sh build/local
+bash Tests/verify.sh build/check-25
 ```
 
-输出目录内含 `Light Translate.app` 和本次构建缓存。请保留整个应用包，内含主程序 QingTranslate 和识别进程 LightOCR。重新签名、重新构建或更改位置后，系统可能要求重新授予权限。构建入口使用 Apple Swift 前端整模块编译、Clang 链接和本机签名。
+The build script uses the Swift frontend, Clang, and local code signing. It targets the build Mac’s architecture and needs no third-party packages. It stops if the destination already contains the app. The output includes **Light Translate.app** and the build cache. Keep both executables inside the app.
 
-| 文件 | 用途 |
-|---|---|
-| `Sources/Main.swift`、`AppController.swift` | 菜单栏生命周期、权限刷新、任务取消与显示时序 |
-| `Sources/Trigger.swift`、`Region.swift`、`FrozenRegion.swift` | 事件监听、长按、定格、选区裁剪和释放 |
-| `Sources/Reading.swift` | 辅助功能、单次屏幕取样和识别入口 |
-| `Sources/OCRFrames.swift`、`OCRService.swift` | 分词、图像和文字传输、短时识别缓存、进程复用与回收 |
-| `Worker/Reader.swift`、`VisionOCR.swift` | 读取本机管道、Vision 识别与指针匹配 |
-| `Sources/Engines.swift` | 语种判断、钥匙串、接口、错误处理与内存缓存 |
-| `Sources/Overlay.swift`、`Settings.swift`、`Locale.swift` | 浮窗、设置、手动翻译与中英界面 |
-| `Resources` | 应用清单、图标源文件和打包用图标 |
+| Source | Responsibility |
+| --- | --- |
+| [Main](Sources/Main.swift) and [AppController](Sources/AppController.swift) | Menu bar, permissions, cancellation, and presentation |
+| [Trigger](Sources/Trigger.swift), [Region](Sources/Region.swift), and [FrozenRegion](Sources/FrozenRegion.swift) | Key events, selection, capture, cropping, and cleanup |
+| [Reading](Sources/Reading.swift) | Accessibility selection and screen capture |
+| [OCRFrames](Sources/OCRFrames.swift) and [OCRService](Sources/OCRService.swift) | Packet format, local pipes, caching, and worker lifetime |
+| [Reader](Worker/Reader.swift) and [VisionOCR](Worker/VisionOCR.swift) | Image decoding and Apple Vision requests |
+| [Engines](Sources/Engines.swift) | Language detection, providers, Keychain, and translation cache |
+| [Overlay](Sources/Overlay.swift), [Settings](Sources/Settings.swift), and [Locale](Sources/Locale.swift) | Result panel, manual translation, preferences, and interface languages |
+| [Resources](Resources/) | App metadata and icons |
 
-交互参考 [Hover Translate 官网](https://hover-translate.com/)。调研过 [HoverLingo](https://github.com/pohodadi-max/HoverLingo) 和 [Kianzzz/hover-translate](https://github.com/Kianzzz/hover-translate)。代码和图标独立实现。
+### Acknowledgments
+
+[Hover Translate](https://hover-translate.com/) informed the interaction design. We also reviewed [HoverLingo](https://github.com/pohodadi-max/HoverLingo) and [Kianzzz/hover-translate](https://github.com/Kianzzz/hover-translate). Light Translate has its own implementation and icon.

@@ -1,52 +1,55 @@
-# 轻译 Light Translate
+<p align="center">
+  <img src="Source/Resources/Mark.svg" width="86" height="86" alt="">
+</p>
+<h1 align="center">Light Translate</h1>
+<p align="center"><strong>Translate text, menus, and images on your Mac.</strong><br>
+Hold Fn to freeze a menu. Read the translation even after the menu closes.</p>
 
-**按住 Fn 定格画面。菜单收起后，照样能框选翻译。**
+<p align="center">
+  <a href="https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/Light-Translate-1.10.3-arm64.zip"><strong>Download for Mac</strong></a> &nbsp;&nbsp;
+  <a href="assets/demo.mp4?raw=1">Watch the 18-second demo</a> &nbsp;&nbsp;
+  <a href="https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25">Release notes</a>
+</p>
 
-平时读文章，选中一个词或一整句，长按 <kbd>Fn</kbd> 就能在原文旁看译文。装好中英语言包后可离线使用。
+<p align="center"><sub>Version 1.10.3 &nbsp; / &nbsp; Build 25 &nbsp; / &nbsp; Apple Silicon &nbsp; / &nbsp; macOS 26 or later</sub></p>
 
-[**下载 Mac 版**](downloads/Light-Translate-1.10.3-arm64.zip?raw=1)　[18 秒演示（MP4）](assets/demo.mp4?raw=1)　[安装与校验](downloads/README.md)　[使用指南](Source/README.md)
+[![A frozen menu, a selected sentence, and an illustration with text, translated in place](assets/preview.png)](assets/demo.mp4?raw=1)
 
-适用于 Apple Silicon，macOS 26 及以上。当前版本为 **1.10.3（构建 25）**，采用本地签名，未经 Apple 公证。
+## Try it
 
-[![先定格菜单，框选 Save Changes 查看“保存更改”，再演示选词、选句和图片翻译](assets/preview.png)](assets/demo.mp4?raw=1)
-
-## 怎么用
-
-| 想翻译的内容 | 操作 |
+| To translate | What to do |
 | --- | --- |
-| 单词或句子 | 选中文字，按住 <kbd>Fn</kbd> 满 200 毫秒就开始翻译，无需松键。也可以先长按，再用左键拖选文字。 |
-| 菜单或浮框 | 展开菜单，按住 <kbd>Fn</kbd>，看到「画面已定格」后直接右键拖框。框好后按 <kbd>回车</kbd> 翻译，按 <kbd>Esc</kbd> 取消。 |
-| 图片里的字 | 同样用右键框选，拖动边框调整范围。触控板可在长按后双指轻点，松开触发键，再单指拖框。 |
+| A [word](assets/lookup.png) or sentence | Select the text and hold <kbd>Fn</kbd> for 200 ms. The translation appears beside the selection. |
+| A menu or popover | Hold <kbd>Fn</kbd> until **Screen frozen** appears. Right-drag from the button or menu to select an area, then press <kbd>Return</kbd>. |
+| Text in an image | Freeze the screen and draw a box. Drag the edges to refine it. Press <kbd>Return</kbd> to translate or <kbd>Esc</kbd> to cancel. |
 
-构建 25 取消了悬停取词。翻译[单个词](assets/lookup.png)时，请先选中它。若键盘无法传递 Fn，可在[通用设置](assets/overview.png)切换到左或右 Option。
+On a trackpad, hold the trigger key, tap with two fingers, release the key, then drag with one finger. Prefer Option? Choose either side in [General → Trigger Key](assets/overview.png).
 
-| 选中文字 | 框选图片 |
+| Selected text | Text in an image |
 | :---: | :---: |
-| [![选中英文句子，译文显示在下方](assets/selection.png)](assets/selection.png) | [![在图片上框选一行英文](assets/region.png)](assets/image-result.png) |
+| [![An English sentence with its translation just below](assets/selection.png)](assets/selection.png) | [![A line of text selected in an illustration of a lake](assets/region.png)](assets/image-result.png) |
 
-## CPU 和内存实测
+## Get started
 
-在一台 10 核 Apple Silicon Mac 上，使用构建 25 和 Apple 本机翻译，连续观察 1 小时。期间大部分时间处于待机状态，包含截图识别。
+1. [Download the ZIP](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/Light-Translate-1.10.3-arm64.zip) and [verify its SHA-256 checksum](downloads/README.md#verify-the-download). Quit any previous version, unzip, and move **Light Translate.app** to Applications. The app is locally signed and has not been notarized by Apple. macOS may block it. You can also [build from source](Source/README.md#build-from-source).
+2. Open **General** from the menu bar. The interface starts in English. Download the English and Chinese language packs for offline translation with Apple Translation.
+3. Enable only the features you need. The global shortcut requires permission to control your Mac and access app data. Region translation also needs screen recording access. **Translate Text** works without either permission. [Review permissions](Source/README.md#permissions)
 
-| 指标 | 整小时统计 | 采样峰值 |
+**Your screen stays on your Mac.** With region translation enabled, holding the trigger key captures one frame of the display under the pointer. Only the area you confirm goes to Apple Vision for text recognition. The app does not record audio. If you choose a cloud provider, it receives the text to translate.
+
+## CPU and memory
+
+One hour of mostly idle use with occasional screen translation on a 10-core Apple Silicon Mac. Samples were taken once per second.
+
+| Metric | One-hour result | Sampled peak |
 | --- | ---: | ---: |
-| CPU，单个逻辑核心满载为 100% | 平均 0.060% | 17.87% |
-| CPU，按 10 核总时间折算 | 平均约 0.006% | 约 1.79% |
-| 主程序内存 | 中位数 31.61 MiB | 68.66 MiB |
-| 主程序和识别进程合计内存 | 中位数 31.61 MiB | 111.83 MiB |
+| CPU, one logical core = 100% | 0.060% mean | 17.87% |
+| CPU, share of all 10 cores | ≈ 0.006% mean | ≈ 1.79% |
+| Main app memory | 31.61 MiB median | 68.66 MiB |
+| App and OCR helper combined | 31.61 MiB median | 111.83 MiB |
 
-每秒采样一次。CPU 包含轻译和识别进程，10 核折算未区分性能核与能效核。前后五分钟的主程序内存中位数分别为 31.41 和 31.56 MiB，5 次泄漏检查均未检出泄漏。[查看分时数据和 4K 截图压力测试](downloads/README.md#一小时实测)
+All five leak checks were clear. A separate 4K test covered 144 translations and 168 cancellations. [See the measurements and test conditions](downloads/README.md#performance)
 
-## 安装与隐私
+[User guide](Source/README.md) &nbsp; [Source](Source/) &nbsp; [Tests](Tests/) &nbsp; [Downloads](downloads/README.md)
 
-1. 下载后核对 [SHA-256](downloads/SHA256SUMS)。确认来源后解压，退出旧版，把完整的 **Light Translate.app** 拖入「应用程序」。macOS 可能阻止打开，也可[从源码构建](Source/README.md#从源码构建)。
-2. 打开菜单栏里的轻译，在 **General → App Language** 选择简体中文。在「通用」检查中英语言包，按需下载。
-3. 按需授权。升级后系统可能要求重新授权。按系统提示重开轻译，点「重新检测」。
-
-全局快捷操作需要系统控制权限。macOS 27.3 的「系统与 App 保护覆盖」允许控制整台 Mac 和访问应用数据。只用手动翻译时可以跳过两项权限。
-
-开启框选翻译还需要「录屏与系统录音」。长按触发键满 200 毫秒后，轻译会在内存中暂存指针所在屏幕的一帧，确认后仅识别框内像素。图片留在本机，不录音。默认使用 Apple 本机翻译，改用在线服务时待译文字会发给所选服务。
-
-[源码](Source/)　[测试](Tests/)　[本次更新和下载](downloads/README.md)
-
-<sub>演示使用构建 25 的原生界面和 Apple 本机译文。湖景、示例菜单、指针和按键为操作示意。</sub>
+<sub>The demo combines native Build 25 panels and Apple translations with an illustrated scene, sample menu, and simulated pointer and keystrokes.</sub>
