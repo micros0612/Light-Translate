@@ -55,6 +55,8 @@ Measured on one Apple Silicon Mac running macOS 27.3. CPU uses one logical core 
 
 ¹ Peaks use a one-second window. Initial model preparation is separate and can briefly use a full core. All 24 leak checks were clear across 4K and 6K tests. [See conditions, timing boundaries, and limitations](downloads/README.md#performance).
 
+[Run the performance tests or rebuild the demo](Tools/README.md)
+
 [User guide](Source/README.md) &nbsp; / &nbsp; [Source](Source/) &nbsp; / &nbsp; [Tests](Tests/) &nbsp; / &nbsp; [Downloads](downloads/README.md)
 
 <sub>The demo combines version 1.10.3 (28) panels and Apple translations with sample menus, illustrated scenery, and simulated mouse and keyboard input.</sub>

@@ -1,0 +1,41 @@
+// 测试只用这组固定句子，前十二条为单行英文。
+enum Examples {
+    static let english = [
+        "The river runs past the city.",
+        "The sun shines in the sky.",
+        "The book is on the desk.",
+        "They will take a train.",
+        "I like the blue flowers.",
+        "This is a good place.",
+        "It is time to go home.",
+        "We are reading a book.",
+        "The cat is in the garden.",
+        "He opened the window.",
+        "The sky is very blue.",
+        "The door is open.",
+    ]
+    static let mixed = [
+        "Quick translation",
+        "Open the file now.\nRead the next paragraph.",
+        "English and 中文",
+        "The book is on the desk.\n中文翻译",
+        "菜单选项",
+        "Does Nothing",
+        "Trigger Escape",
+        "Open the new window.",
+        "New Folder",
+        "Payment method",
+        "More options",
+        "Save Changes",
+        "Help and Support",
+        "The cat is in the garden.\nThe door is open.",
+        "The blue house",
+        "The blue house\n123",
+        "Keyboard Shortcuts",
+        "The blue house\n第二行",
+        "The cat is in the garden.\nClick",
+        "The blue house\nMore text",
+        "The red house\n!",
+        "The book is on the desk.\nhi",
+    ]
+}
