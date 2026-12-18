@@ -1,9 +1,20 @@
 import Foundation
 import CoreGraphics
+import Darwin
 
 @main
 enum Reader {
     static func main() {
+        // 主程序提前退出时，预热和正在运行的 Vision 请求可能一直读不到管道 EOF。
+        // 只订阅启动者退出事件，不轮询。注册期间若父进程已变化，也立即丢弃本次工作。
+        let parent = getppid()
+        guard parent > 1 else { return }
+        let lifetime = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .global())
+        lifetime.setRegistrationHandler { if getppid() != parent { _exit(0) } }
+        lifetime.setEventHandler { _exit(0) }
+        lifetime.activate()
+        defer { lifetime.cancel() }
+
         if CommandLine.arguments.contains("--prepare") {
             exit(VisionOCR.prepareRecognition() ? 0 : 1)
         }

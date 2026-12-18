@@ -27,7 +27,7 @@ enum VisionOCR {
     static func recognize(_ image: CGImage, bounds: CGRect, pointer: CGPoint? = nil,
                           allowFast: Bool = true) throws -> SourceText {
         // 单词使用快速识别。低置信度、非拉丁文字和整段内容交给多语言模型。
-        let narrow = allowFast && image.height <= 180 && image.width >= image.height * 3
+        let narrow = allowFast && image.height <= 256 && image.width >= image.height * 3
         if pointer != nil || narrow {
             let fast = VNRecognizeTextRequest()
             fast.recognitionLevel = .fast
@@ -39,9 +39,10 @@ enum VisionOCR {
                word.contains(where: { $0.isASCII && $0.isLetter }) { return SourceText(word) }
             // 窄框只有一行可信的英文句子才采用快速结果。中文、小字、混排及多行仍用完整识别。
             if pointer == nil, let lines = fast.results, lines.count == 1,
-               let first = lines.first?.topCandidates(1).first, first.confidence >= 0.5,
+               let line = lines.first, let first = line.topCandidates(1).first, first.confidence >= 0.5,
                first.string.allSatisfy({$0.isASCII}), first.string.contains(" "),
-               NLLanguageRecognizer.dominantLanguage(for:first.string) == .english {
+               NLLanguageRecognizer.dominantLanguage(for:first.string) == .english,
+               plainMargins(in: image, around: line.boundingBox) {
                 return SourceText(first.string, confirmedEnglish: true)
             }
         }
@@ -63,6 +64,38 @@ enum VisionOCR {
             throw EmptyText()
         }
         return SourceText(word)
+    }
+
+    // 英文快速识别会忽略旁边的汉字和较小的第二行。只有文字框外确实是纯底色时才采纳结果。
+    // 裁剪结果为连续的 8 位 RGBA。只检查候选框之外的像素，不创建另一张全图。
+    static func plainMargins(in image: CGImage, around box: CGRect) -> Bool {
+        let w = image.width, h = image.height
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
+              image.bytesPerRow == 4*w, let data = image.dataProvider?.data,
+              CFDataGetLength(data) == 4*w*h, let pixels = CFDataGetBytePtr(data) else { return false }
+        let rect = CGRect(x: box.minX * CGFloat(w), y: (1 - box.maxY) * CGFloat(h),
+                          width: box.width * CGFloat(w), height: box.height * CGFloat(h))
+            .insetBy(dx: -4, dy: -4).integral.intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        guard !rect.isEmpty else { return false }
+        let x0 = Int(rect.minX), x1 = Int(rect.maxX), y0 = Int(rect.minY), y1 = Int(rect.maxY)
+        // 允许纯色区域有轻微抗锯齿与渐变。照片、复杂底色或额外笔画走多语种识别。
+        let r = Int(pixels[0]), g = Int(pixels[1]), b = Int(pixels[2])
+        func plain(_ start: Int, _ end: Int) -> Bool {
+            for x in start..<end {
+                let p = pixels + x*4
+                if abs(Int(p[0])-r) > 24 || abs(Int(p[1])-g) > 24 || abs(Int(p[2])-b) > 24 { return false }
+            }
+            return true
+        }
+        return withExtendedLifetime(data) {
+            for y in 0..<h {
+                let row = y*w
+                if y < y0 || y >= y1 {
+                    if !plain(row, row+w) { return false }
+                } else if !plain(row, row+x0) || !plain(row+x1, row+w) { return false }
+            }
+            return true
+        }
     }
 
     private static func hit(in observations: [VNRecognizedTextObservation], at pointer: CGPoint,

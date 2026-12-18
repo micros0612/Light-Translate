@@ -29,6 +29,46 @@ enum FixCheck {
     }
 
     static func main() async throws {
+        // 使用可控的选区提交顺序，覆盖先选字和鼠标抬起后才提交选区的浏览器。
+        var count = 0
+        let first = try await AccessibleText.edgeSelection {
+            count += 1
+            return .init(text: "Ready")
+        }
+        verify(first.text == "Ready" && count == 1, "Edge existing text without delay")
+        count = 0
+        let delayed = try await AccessibleText.edgeSelection {
+            count += 1
+            return .init(text: count == 3 ? "The window is open." : nil)
+        }
+        verify(count == 3 && delayed.text == "The window is open.", "Edge late selection")
+        count = 0
+        let empty = try await AccessibleText.edgeSelection {
+            count += 1
+            return .init()
+        }
+        verify(empty.text == nil && count <= 4, "Edge bounded empty selection")
+        count = 0
+        let button = try await AccessibleText.edgeSelection {
+            count += 1
+            return .init(overControl: true)
+        }
+        verify(button.overControl && count == 1, "Edge button ready for region")
+        let task = Task {
+            try await AccessibleText.edgeSelection {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return .init(text: "Stale")
+            }
+        }
+        do {
+            _ = try await task.value
+            verify(false, "Edge cancelled")
+        } catch is CancellationError { verify(true, "Edge cancelled") }
+        do {
+            _ = try await AccessibleText.edgeSelection { throw Notice("Protected") }
+            verify(false, "Edge protected")
+        } catch is Notice { verify(true, "Edge protected") }
+
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         for (name,screen,scale) in [

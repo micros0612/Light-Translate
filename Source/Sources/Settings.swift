@@ -456,8 +456,9 @@ private struct ManualView: View {
         statusLabel = label("",21,478,167,weight:.semibold)
         statusLabel.setAccessibilityIdentifier("lt.status")
         engineLabel = label("",21,503,167,size:12,muted:true)
-        label(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.3",
-              21,526,166,size:11,muted:true)
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.3"
+        let number = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String
+        label(version + (number.map { " (\($0))" } ?? ""), 21,526,166,size:11,muted:true)
         label(state.tab.label,221,34,350,size:24,weight:.semibold)
         if state.tab == .access {
             general()

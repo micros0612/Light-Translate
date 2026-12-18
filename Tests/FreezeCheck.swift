@@ -137,9 +137,38 @@ import AppKit
         check(original == nil,"cancel clears cached window")
     }
 
+    static func prompt() {
+        let previous = UserDefaults.standard.volatileDomain(forName:UserDefaults.argumentDomain)
+        defer { UserDefaults.standard.setVolatileDomain(previous,forName:UserDefaults.argumentDomain) }
+        for scale: CGFloat in [1, 2] {
+            for width: CGFloat in [320, 1440] {
+                let frame = CGRect(x:0,y:0,width:width,height:768)
+                let view = RegionView(frame:frame,scale:scale)
+                for chinese in [true,false] {
+                    UserDefaults.standard.setVolatileDomain(["uiChinese":chinese],forName:UserDefaults.argumentDomain)
+                    view.showPrompt(ready:true)
+                    let card = view.layer!.sublayers!.last!
+                    let labels = card.sublayers!.compactMap { ($0 as? CATextLayer)?.string as? String }
+                    check(labels.contains(chinese ? "左拖选字" : "Left-drag for text") &&
+                          labels.contains(chinese ? "右拖截图" : "Right-drag to capture"),"both gestures")
+                    check(frame.contains(card.frame) && !card.isHidden,"fits display")
+                    let count = view.layer!.sublayers!.count
+                    for _ in 0..<40 { view.hideHint(); view.showPrompt(ready:true) }
+                    check(view.layer!.sublayers!.last === card && !card.isHidden,"reuse prompt")
+                    view.showPrompt()
+                    let drag = view.layer!.sublayers!.last!
+                    check(card.superlayer == nil && frame.contains(drag.frame),"replace prompt")
+                    view.suspend()
+                    check(drag.isHidden && view.layer!.sublayers!.count == count,"dismiss prompt")
+                }
+            }
+        }
+    }
+
     static func main() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        prompt()
         try geometry()
         try await ordering()
         try await release()

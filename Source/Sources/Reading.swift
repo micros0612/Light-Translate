@@ -77,6 +77,7 @@ enum AccessibleText {
         return nil
     }
 
+    static let edgeID = "com.microsoft.edgemac"
     static let codexID = "com.openai.codex"
     struct MissingWebArea: Error {}
 
@@ -99,6 +100,24 @@ enum AccessibleText {
         try await selectionInfo(at:point,pid:pid).text
     }
 
+    // Edge 第一次提供网页辅助信息及鼠标抬起后的选区提交都可能晚于触发事件。
+    // 限制重试次数和继续发起请求的时间，已有结果或用户转去拖框时立即停止。
+    static func edgeSelection(_ read: () throws -> SelectionInfo) async throws -> SelectionInfo {
+        let end = ContinuousClock.now + .milliseconds(260)
+        try Task.checkCancellation()
+        var info = try read()
+        for ms in [24, 52, 96] {
+            guard info.text == nil, !info.overControl,
+                  ContinuousClock.now + .milliseconds(ms) < end else { break }
+            try await Task.sleep(for: .milliseconds(ms))
+            try Task.checkCancellation()
+            guard ContinuousClock.now < end else { break }
+            info = try read()
+        }
+        try Task.checkCancellation()
+        return info
+    }
+
     // 只在用户主动取选区、Codex 仍只提供空滚动区时请求一次正文信息。
     // 请求只作用于当前进程。这里不更改系统权限，也不打开临时复制。
     static func selectionInfo(at point: CGPoint, pid: pid_t) async throws -> SelectionInfo {
@@ -107,6 +126,9 @@ enum AccessibleText {
             let text = try readSelection(at:point, expectedPID:pid, info:&info)
             info.text = text
             return info
+        }
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == edgeID {
+            return try await edgeSelection(read)
         }
         do {
             return try read()
@@ -139,6 +161,9 @@ enum AccessibleText {
         if expectedPID != pid { throw CancellationError() }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.16)
+        let edge = front.bundleIdentifier == edgeID
+        // Chromium 会按需提供辅助信息。先查询应用角色，不切换浏览器设置或读写剪贴板。
+        if edge { _ = value(app, kAXRoleAttribute) }
         var target: AXUIElement?
         // 透明置顶窗口可能截获系统级坐标查询。选区以触发时的前台应用为准。
         AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &target)
@@ -158,8 +183,8 @@ enum AccessibleText {
                 throw MissingWebArea()
             }
         }
-        if front.bundleIdentifier == codexID {
-            // Codex 的正文常嵌套超过 20 层，命中控件和焦点控件都能直接返回整段选区标记。
+        if edge || front.bundleIdentifier == codexID {
+            // 跨节点选区可能只在命中点或焦点提供整段文本标记。
             var exposed = false
             for view in roots {
                 try Task.checkCancellation()
@@ -168,7 +193,8 @@ enum AccessibleText {
                     if !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
                 }
             }
-            if exposed {
+            // Edge 的空标记不代表父文档为空，继续查询普通选区及文档。
+            if exposed && !edge {
                 for view in roots {
                     if let text = value(view,kAXSelectedTextAttribute) as? String,
                        !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return text }
@@ -182,7 +208,7 @@ enum AccessibleText {
             let atPointer = root == target
             var node: AXUIElement? = root
             // 只沿命中点与焦点的父链查找，不扫描整棵树或读取整封邮件。
-            for _ in 0..<14 {
+            for _ in 0..<(edge ? 28 : 14) {
                 try Task.checkCancellation()
                 guard let view = node, visited.insert(view).inserted else { break }
                 let (role, selected, parent) = selectionValues(view)
@@ -212,14 +238,7 @@ enum AccessibleText {
 
 enum ScreenText {
     static func prepareRecognition() -> Bool {
-        let helper = OCRService.makeProcess()
-        helper.arguments = ["--prepare"]
-        helper.qualityOfService = .utility
-        do {
-            try helper.run()
-            helper.waitUntilExit()
-            return helper.terminationStatus == 0
-        } catch { return false }
+        OCRService.prepareRecognition()
     }
 
     static func snapshot(_ rect: CGRect) async throws -> CGImage {

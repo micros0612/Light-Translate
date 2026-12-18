@@ -1,65 +1,72 @@
-# Light Translate 1.10.3
+# Light Translate 1.10.3 (28)
 
-**Build 25** for Apple Silicon running macOS 26 or later.
+[**Download for Mac**](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build28/Light-Translate-1.10.3-arm64.zip) &nbsp; / &nbsp; [SHA-256](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build28/SHA256SUMS) &nbsp; / &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build28) &nbsp; / &nbsp; [Installation and permissions](../Source/README.md#installation)
 
-[**Download for Mac**](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/Light-Translate-1.10.3-arm64.zip) &nbsp; [SHA-256](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build25/SHA256SUMS) &nbsp; [Watch the demo](../assets/demo.mp4?raw=1) &nbsp; [Installation and permissions](../Source/README.md#installation)
+Requires an Apple Silicon Mac running macOS 26 or later. The app uses a local signature and has no Apple notarization. macOS may block it.
 
-## What changed
+## Translate a menu before it disappears
 
-- **Freeze a menu.** Hold the trigger key for 200 ms to request a single frame. Once **Screen frozen** appears, you can right-drag from a button, even if its popover closes. Press Return to translate or Esc to cancel.
-- **Select exactly what you mean.** Highlight text before holding the key, or hold it first and left-drag. Build 25 removes automatic word lookup on hover, so pointing at a label no longer triggers a translation.
-- **Adjust the crop without another capture.** Resizing the box keeps the original frame. Confirming copies only the selected pixels. Cancelling releases the frame.
+Open the menu and hold **Fn** for 200 ms. When you see **Screen frozen**, right-drag from the button across the text. Press **Return** to translate. **Esc** discards the frame.
 
 | Freeze | Select | Translate |
 | :---: | :---: | :---: |
-| [![A menu preserved on screen](../assets/frozen.png)](../assets/frozen.png) | [![A selection drawn from the menu button](../assets/menu.png)](../assets/menu.png) | [![The translation of Save Changes](../assets/menu-result.png)](../assets/menu-result.png) |
+| [![Frozen menu with both mouse gestures](../assets/frozen.png)](../assets/frozen.png) | [![A box around Save Changes](../assets/menu.png)](../assets/menu.png) | [![Translation beside the closed menu](../assets/menu-result.png)](../assets/menu-result.png) |
 
-We verified the button gesture on the Light Theme popover in Raycast. Custom controls, protected content, and menus that close before the frame arrives can still prevent capture.
+[Watch the demo](../assets/demo.mp4?raw=1) or [see how to capture text in an image](../assets/region.png) and [view the result](../assets/image-result.png).
 
 ## Verify the download
 
-The app is locally signed and has not been notarized by Apple. macOS may prevent it from opening. Download the ZIP and [SHA256SUMS](SHA256SUMS) to the same folder. In that folder, run the following command.
+Save the ZIP and [SHA256SUMS](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build28/SHA256SUMS) from the same release in one folder. In Terminal, open that folder and run
 
 ```sh
 shasum -a 256 -c SHA256SUMS
 ```
 
-The expected result is `Light-Translate-1.10.3-arm64.zip: OK`. Builds 20 and 25 share a filename. Use the checksum from the [Build 25 release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25) before installing.
+The expected result is `Light-Translate-1.10.3-arm64.zip: OK`. Older releases use the same filename. For **1.10.3 (28)** the SHA-256 digest is
 
-To roll back, quit Light Translate and replace the entire app with [Build 20](https://github.com/micros0612/Light-Translate/tree/v1.10.3/downloads). macOS may ask for permission again.
+```text
+dcec2b8abcf8407d54b1d35103da9bbc141b5ba94e80b0fa43fa3d347a5b3dd9
+```
+
+The [repository copy](./Light-Translate-1.10.3-arm64.zip?raw=1) contains the same app. Quit Light Translate before replacing its entire bundle. Check permissions again after an upgrade. [Previous release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25)
 
 ## Performance
 
-We sampled Build 25 on a 10-core Apple Silicon Mac running macOS 27.3 with Apple Translation. The hour included **3,601 samples** at roughly one-second intervals, including both endpoints. The app ran continuously with no gaps in the samples.
+One Apple Silicon Mac with 10 logical cores ran macOS 27.3 and local English-to-Simplified-Chinese translation. The tests below measure different stages. Results vary with text, language, hardware, and model caches.
 
-| Elapsed time | Mean CPU | Peak CPU | Median app memory | Peak app memory | Peak with OCR |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 0–15 min | 0.214% | 17.87% | 31.61 MiB | 68.66 MiB | 111.83 MiB |
-| 15–30 min | 0.001% | 0.04% | 31.61 MiB | 31.61 MiB | 31.61 MiB |
-| 30–45 min | 0.023% | 4.34% | 31.61 MiB | 32.74 MiB | 32.74 MiB |
-| 45–60 min | 0.002% | 0.11% | 31.56 MiB | 31.56 MiB | 31.56 MiB |
-| **Full hour** | **0.060%** | **17.87%** | **31.61 MiB** | **68.66 MiB** | **111.83 MiB** |
+### From selection to translation
 
-**Workload.** The OCR helper was present in 20 samples, all in the first 15 minutes. The app spent most of the hour idle. The resource counters do not tell us how many translations or cancellations took place.
+The timer started with a confirmed crop on an already frozen 4K frame. It covered cropping, starting the helper, text recognition, and translation. It excluded the key hold, screen capture, dragging, and drawing the result.
 
-**CPU.** The measurements include user and kernel time for the app and its OCR helper. One fully occupied logical core counts as 100%. The peak is the highest average over a single sampling interval. Dividing by 10 gives an approximate 0.006% average and 1.79% peak across the machine. This treats performance and efficiency cores equally.
+Each version ran four times with 12 single-line English samples per run. Restarting the process did not clear system model caches.
 
-**Memory.** We measured physical footprint in MiB (1,048,576 bytes). The combined peak sums the two processes at the same instant. Shared resources may count twice. These measurements exclude system translation services, window compositing, and GPU work. Brief spikes can fall between samples.
+| Version | First result, median of 4 | First result, range | Next 44, median | Next 44, 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| 1.10.3 (25) | 2,058 ms | 169–4,189 ms | 56.9 ms | 78.4 ms |
+| **1.10.3 (28)** | **110 ms** | **108–115 ms** | **34.0 ms** | **40.9 ms** |
 
-**Leak checks.** Median app memory was 31.41 MiB in the first five minutes and 31.56 MiB in the last five. The macOS `leaks` tool found no leaks at the start of the hour or at any of the four 15-minute checks. At those four checks, no frozen frames, selection views, or result panels remained live. The `CGImage` count stayed at 104.
+Short English lines can use faster recognition. Additional marks, multiple lines, mixed scripts, or low confidence can require the more expensive model. Small punctuation and mixed-language lines remain challenging. [How recognition works](../Source/README.md#how-lightocr-works)
 
-## Repeated 4K captures
+### CPU and memory
 
-A separate test used a 3840 × 2160 image in a controlled window. It covered **144 region translations** and **168 cancellations**. Of those cancellations, 144 came after capture and 24 while capture was in progress. For each translation, the test checked crop boundaries, recognized text, and the Chinese translation.
+| Workload in 1.10.3 (28) | Average CPU | Peak CPU over 1 s | Average memory | Peak memory |
+| --- | ---: | ---: | ---: | ---: |
+| 4K, 144 translations | 8.37% | 15.04% | 46.23 MiB | 85.99 MiB |
+| 4K, 144 cancellations after capture | 2.96% | 5.94% | 12.21 MiB | 44.28 MiB |
+| 6K, 72 translations | 5.42% | 10.37% | 47.60 MiB | 127.95 MiB |
 
-All tracked source images, canvases, and crops were released. None of the 13 checks detected a leak. These results cover this Mac and these workloads. Other apps, display setups, and longer sessions may behave differently.
+The test program captured its own sample window and rendered the frozen frame at 3840 × 2160 or 6016 × 3384. The 6K run waited longer between frames, so average CPU across resolutions is not directly comparable. One logical core is 100%. Memory is the combined physical footprint of the test process and helper. Shared allocations may count twice. System translation services, the browser, WindowServer, and GPU work are excluded. Sampling can miss short spikes.
+
+- **First setup.** In a separate run, preparing the accurate model took 12.16 seconds. The helper alone peaked at 99.69% CPU and 53.16 MiB. This cost can recur after an update.
+- **Idle.** An earlier test copy of this version averaged about 0.01% CPU and used about 12.42 MiB during seconds 5–29 after restart. This was a short startup sample before the final hint redesign. [The previous one-hour observation covered version 1.10.3 (25)](https://github.com/micros0612/Light-Translate/blob/v1.10.3-build25/downloads/README.md#performance).
+- **Leak checks.** The final 4K and 6K tests covered 216 translations, 216 cancellations after capture, and 48 during capture. The macOS `leaks` tool reported no leaks in the test process at 24 checkpoints. Tracked source images and crops were released. These checks cover the tested scenarios.
 
 ## Run the code checks
 
-With Xcode or Apple command line tools providing the macOS 26.4 SDK or later, run this from the repository root with a fresh output directory.
+From the repository root, use a fresh output directory and an Apple toolchain with the macOS 26.4 SDK or later.
 
 ```sh
-bash Tests/verify.sh build/check-25
+bash Tests/verify.sh build/check-28
 ```
 
-The script checks the signature, core behavior, OCR communication, settings, translations, trigger keys, and frozen frames. It does not install the app. The hour of monitoring and the 4K workload were separate tests.
+The checks build and sign a local app, test selection and capture behavior, and exercise recognition boundaries, timeouts, and helper shutdown. They do not install the app or run the performance workloads above.

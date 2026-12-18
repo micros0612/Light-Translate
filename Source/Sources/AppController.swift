@@ -22,10 +22,12 @@ enum TranslationInput {
         case .selection(let point, let pid):
             // 给网页正文留出提交鼠标抬起后最终选区的时间，避免仍取到拖动中的旧范围。
             let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            let web = bundle == "com.apple.mail" || bundle == AccessibleText.codexID
+            let web = bundle == "com.apple.mail" || bundle == AccessibleText.codexID || bundle == AccessibleText.edgeID
             try await Task.sleep(nanoseconds: web ? 35_000_000 : 6_000_000)
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw CancellationError() }
             if let text = try await AccessibleText.selection(at:point,pid:pid) { return SourceText(text) }
+            // Edge 已在两种手势共用的选区入口做过有限重试。
+            if bundle == AccessibleText.edgeID { throw NeedsRegion(pid:pid) }
             // 消息控件有时在鼠标抬起后才提交选区，失败时只再查一次。
             try await Task.sleep(nanoseconds: 44_000_000)
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw CancellationError() }
@@ -247,7 +249,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(withTitle: L("Quit Light Translate", "退出轻译"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
 
-        // 菜单栏应用也需要编辑菜单，密码框和文本输入才支持标准复制粘贴快捷键。
+        if preferences != nil { configureEditMenu() }
+    }
+
+    // 首次打开设置再创建编辑菜单，保留输入框的标准快捷键。
+    private func configureEditMenu() {
         let main = NSMenu()
         let app = NSMenu()
         app.addItem(withTitle: L("Close Window", "关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -274,14 +280,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if frozen != nil && !(state.region && state.screen) { trigger.cancelGesture() }
         trigger.gesture.allowRegion = state.region && state.screen
         state.listening = !state.paused && state.accessible && trigger.start()
-        if state.screen && state.listening && !attemptedPreparation && !UserDefaults.standard.bool(forKey: "preparedOCR18") {
+        // 旧版的预热记录不适用于已更新的识别助手。每次升级仅在启用框选后成功准备一次。
+        if state.region && state.screen && state.listening && !attemptedPreparation,
+           let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+           UserDefaults.standard.string(forKey: "preparedOCRVersion") != version {
             attemptedPreparation = true
             state.preparingOCR = true
             Task {
                 let prepared = await Task.detached(priority: .utility) { ScreenText.prepareRecognition() }.value
                 state.preparingOCR = false
                 (preferences?.contentView as? SettingsBoard)?.sync()
-                if prepared { UserDefaults.standard.set(true, forKey: "preparedOCR18") }
+                if prepared { UserDefaults.standard.set(version, forKey: "preparedOCRVersion") }
             }
         }
         (preferences?.contentView as? SettingsBoard)?.sync()
@@ -326,6 +335,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func openSettings() {
         closePanel()
         if preferences == nil {
+            configureEditMenu()
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 764, height: 578),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)

@@ -108,6 +108,110 @@ private final class CaptureBar: NSView {
     required init?(coder: NSCoder) { nil }
 }
 
+// 提示条只在首次展示及切换手势或语言时绘制，不增加窗口或鼠标监听。
+private enum RegionPrompt {
+    static func make(ready: Bool, scale: CGFloat, available: CGFloat) -> CALayer {
+        let height: CGFloat = 44
+        let card = CALayer()
+        card.contentsScale = scale
+        card.backgroundColor = NSColor(srgbRed:0.105, green:0.12, blue:0.145, alpha:0.95).cgColor
+        card.cornerRadius = 15
+        card.cornerCurve = .continuous
+        card.borderWidth = 1 / scale
+        card.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+        card.shadowOpacity = 0.22
+        card.shadowRadius = 8
+        card.shadowOffset = CGSize(width:0, height:-3)
+
+        let ink = NSColor(white:0.92,alpha:1)
+        let accent = NSColor(srgbRed:0.68, green:0.86, blue:1, alpha:1)
+        var x: CGFloat = 16
+        func label(_ text: String, strong: Bool = false) {
+            let font = NSFont.systemFont(ofSize:13, weight:strong ? .semibold : .medium)
+            let width = ceil((text as NSString).size(withAttributes:[.font:font]).width) + 1
+            let line = CATextLayer()
+            line.contentsScale = scale
+            line.string = text
+            line.font = font
+            line.fontSize = font.pointSize
+            line.foregroundColor = (strong ? NSColor.white : ink).cgColor
+            line.frame = CGRect(x:x,y:12,width:width,height:19)
+            card.addSublayer(line)
+            x += width
+        }
+        func divider() {
+            x += 14
+            let rule = CALayer()
+            rule.backgroundColor = NSColor.white.withAlphaComponent(0.24).cgColor
+            rule.frame = CGRect(x:x, y:13, width:1/scale, height:18)
+            card.addSublayer(rule)
+            x += 15
+        }
+        // 高亮实际按键，保留文字指示，避免只靠颜色辨认。
+        func mouse(left: Bool) {
+            let body = CAShapeLayer()
+            body.contentsScale = scale
+            let outline = CGRect(x:x,y:13,width:13,height:18)
+            body.path = CGPath(roundedRect:outline,cornerWidth:6.5,cornerHeight:6.5,transform:nil)
+            body.fillColor = nil
+            body.strokeColor = accent.cgColor
+            body.lineWidth = 1.2
+            card.addSublayer(body)
+            let key = CAShapeLayer()
+            key.contentsScale = scale
+            let path = CGMutablePath()
+            let mid = x + 6.5
+            let side: CGFloat = left ? -1 : 1
+            path.move(to:CGPoint(x:mid + side*0.6,y:23))
+            path.addLine(to:CGPoint(x:mid + side*6.5,y:23))
+            path.addLine(to:CGPoint(x:mid + side*6.5,y:24.5))
+            path.addQuadCurve(to:CGPoint(x:mid + side*0.6,y:31),
+                              control:CGPoint(x:mid + side*6.5,y:30.5))
+            path.closeSubpath()
+            key.path = path
+            key.fillColor = accent.cgColor
+            card.addSublayer(key)
+            x += 21
+        }
+        if ready {
+            if available >= (LanguageUI.chinese ? 300 : 480) {
+                label(L("Screen frozen","画面已定格"),strong:true)
+                divider()
+            }
+            mouse(left:true)
+            label(L("Left-drag for text","左拖选字"))
+            x += 18
+            mouse(left:false)
+            label(L("Right-drag to capture","右拖截图"))
+        } else {
+            label(L("Drag to select an area","拖动框选区域"),strong:true)
+            divider()
+            let cap = CALayer()
+            cap.backgroundColor = NSColor.white.withAlphaComponent(0.09).cgColor
+            cap.cornerRadius = 4
+            cap.borderWidth = 1/scale
+            cap.borderColor = NSColor.white.withAlphaComponent(0.35).cgColor
+            cap.frame = CGRect(x:x,y:13,width:30,height:18)
+            let esc = CATextLayer()
+            esc.contentsScale = scale
+            esc.font = NSFont.systemFont(ofSize:11,weight:.medium)
+            esc.fontSize = 11
+            esc.string = "esc"
+            esc.alignmentMode = .center
+            esc.foregroundColor = NSColor.white.cgColor
+            esc.frame = CGRect(x:0,y:1,width:30,height:15)
+            cap.addSublayer(esc)
+            card.addSublayer(cap)
+            x += 37
+            label(L("Cancel","取消"))
+        }
+        let width = ceil((x + 16) / 2) * 2
+        card.bounds = CGRect(x:0,y:0,width:width,height:height)
+        card.shadowPath = CGPath(roundedRect:card.bounds,cornerWidth:15,cornerHeight:15,transform:nil)
+        return card
+    }
+}
+
 final class RegionView: NSView {
     private let backdrop = CALayer()
     private let shade = (0..<4).map { _ in CALayer() }
@@ -117,6 +221,8 @@ final class RegionView: NSView {
     private let sizeText = CATextLayer()
     private var bar: CaptureBar?
     private var prompt: CALayer?
+    private var promptReady = false
+    private var promptChinese = false
     private var editing = false
     private var cursorArea: RegionEditor?
     private var highlighted: Int?
@@ -293,33 +399,19 @@ final class RegionView: NSView {
         lastCanvas = .zero
         shade[0].frame = ready ? .zero : bounds
         for tile in shade.dropFirst() { tile.frame = .zero }
-        let hint = prompt ?? CALayer()
-        if prompt == nil {
-            hint.contentsScale = scale
-            hint.backgroundColor = NSColor(white: 0.10, alpha: 0.94).cgColor
-            hint.cornerRadius = 20
-
-            let label = CATextLayer()
-            label.contentsScale = scale
-            label.alignmentMode = .center
-            label.fontSize = 14
-            label.font = NSFont.systemFont(ofSize: 14, weight: .medium)
-            label.foregroundColor = NSColor.white.cgColor
-
-            hint.addSublayer(label)
-            layer?.addSublayer(hint)
-            prompt = hint
+        if prompt == nil || promptReady != ready || promptChinese != LanguageUI.chinese {
+            prompt?.removeFromSuperlayer()
+            promptReady = ready
+            promptChinese = LanguageUI.chinese
+            prompt = RegionPrompt.make(ready:ready,scale:scale,available:bounds.width-16)
+            if let prompt { layer?.addSublayer(prompt) }
         }
-        let width = min(ready ? 340 : 370, bounds.width - 16)
-        let y = ready ? 38 : bounds.maxY - 100
-        hint.frame = CGRect(x: (bounds.midX - width / 2).rounded(), y: y, width: width, height: 40)
-        if let label = hint.sublayers?.first as? CATextLayer {
-            label.frame = CGRect(x: 0, y: 10, width: width, height: 19)
-            label.string = ready
-                ? L("Screen frozen. Right-drag to select an area.", "画面已定格，按住右键拖框")
-                : L("Drag to select an area. Press Esc to cancel.", "拖动框选，按 Esc 取消")
+        if let prompt {
+            let fit = min(1, max(0,bounds.width-16) / prompt.bounds.width)
+            prompt.setAffineTransform(CGAffineTransform(scaleX:fit,y:fit))
+            prompt.position = CGPoint(x:bounds.midX.rounded(), y:ready ? 60 : bounds.maxY-80)
+            prompt.isHidden = false
         }
-        hint.isHidden = false
         CATransaction.commit()
     }
 
