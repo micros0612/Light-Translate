@@ -62,6 +62,15 @@ python3 -B Tools/run.py latency build/timings --runs 4
 
 **OCR** renders 34 [public examples](Checks/Examples.swift) at 160, 192, and 240 pixels high. The 36 single-line English checks must match exactly. The other 66 cases cover mixed scripts, punctuation, short labels, and multiple lines. They are scored separately from the pass requirement. Use `accuracy.csv` to find mismatches by zero-based case number and height. The output contains no recognized text.
 
+**Bilingual and multiline checks** use a separate [672-case set](Checks/Labels.swift). It includes the original 102 checks plus 570 generated images. This command prints exact-match counts only. Font and Vision updates can affect scores. Use a new folder for the test executables and compiler cache.
+
+```sh
+mkdir -p build
+mkdir build/labels && bash Tools/compile.sh "$PWD/build/labels" labels && build/labels/Labels
+```
+
+For version 29 on macOS 27.3, the reference result was 637/672. The Mixed and ExtraMixed groups scored 113/120 and 34/48. No screen capture, language packs or keyboard access are required.
+
 **Latency** starts a fresh process per run. Each run translates 12 different English sentences. The timer starts when a crop is confirmed on an already frozen synthetic 4K frame and ends when the local translation returns. It excludes keyboard and mouse input, frame acquisition, and result drawing. Restarting a helper does not clear system model caches. `latency.csv` separates crop, recognition, and translation times. The summary reports first and subsequent medians.
 
 For a manual browser check, open [selection.html](Checks/selection.html) locally in Edge. Use the installed app and follow the three gestures on the page. It contains no scripts or network requests. The automated tests do not press a physical Fn key or verify every browser page.

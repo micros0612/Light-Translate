@@ -45,11 +45,12 @@ case "$2" in
         compile Interrupt "$frame" "$src/Sources/OCRService.swift" "$checks/Interrupt.swift"
         compile LightOCR "$frame" "$src/Worker/Reader.swift" "$testdir/StalledVision.swift"
         ;;
-    stress|latency|ocr)
+    stress|latency|ocr|labels)
         compile LightOCR "$frame" "$src"/Worker/*.swift
         case "$2" in
             stress) compile Stress "${app[@]}" "$checks/Examples.swift" "$checks/Stress.swift" ;;
             latency) compile Latency "${app[@]}" "$checks/Examples.swift" "$checks/Latency.swift" ;;
+            labels) compile Labels "$frame" "$checks/Examples.swift" "$checks/Labels.swift" ;;
             ocr) compile Accuracy "$frame" "$checks/Examples.swift" "$checks/Accuracy.swift" ;;
         esac
         ;;

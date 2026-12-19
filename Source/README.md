@@ -1,12 +1,12 @@
 # Light Translate
 
-[Download for Mac](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build28/Light-Translate-1.10.3-arm64.zip) &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build28) &nbsp; [Performance](../downloads/README.md#performance) &nbsp; [Build from source](#build-from-source)
+[Download for Mac](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/Light-Translate-1.10.3-arm64.zip) &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build29) &nbsp; [Performance](../downloads/README.md#performance) &nbsp; [Build from source](#build-from-source)
 
 Light Translate runs in the macOS menu bar. It opens in English. To change the interface language, choose **General → App Language**. This setting is independent of the translation direction.
 
-## New in 1.10.3 (28)
+## New in 1.10.3 (29)
 
-Hold Fn to see both mouse gestures. This version also improves text selection in Microsoft Edge, speeds up recognition of single English lines, and stops a stalled recognition helper automatically.
+Select a bilingual label in a single rectangle. LightOCR can recognize both English and Chinese on the same line. It also checks line order when a short reply appears below a longer sentence. Your trigger key and language settings carry over.
 
 ## Installation
 
@@ -91,7 +91,7 @@ Choose **Frosted** or **Solid**. Both follow the system appearance. Result panel
 LightOCR is the small Swift helper bundled with Light Translate. It runs [Apple Vision](https://developer.apple.com/documentation/vision/recognizing-text-in-images) on your Mac. The helper extracts text. The main app sends that text to the translation provider you selected.
 
 1. The main app uses ScreenCaptureKit to capture one frame in memory. A four-byte pixel buffer alone takes about 16.25 MiB at 2560 × 1664 or 31.64 MiB at 3840 × 2160. Layers, cropping, and recognition need extra memory.
-2. When you confirm, the app copies just the selected pixels and sends them through a local pipe to LightOCR. For narrow crops up to 256 pixels high, the helper tries fast English recognition. It accepts a single English phrase only after checking the text and the area outside the detected line. Extra marks, low confidence, or a complex background trigger accurate multilingual recognition. Accuracy still depends on image quality.
+2. When you confirm, the app sends the selected pixels through a local pipe to LightOCR. For short labels with mixed character shapes, the helper can try Chinese and English together. It checks line coverage, spacing and reading order. Ambiguous labels still get a second look. Narrow crops of plain English can use fast recognition. Other crops use multilingual recognition.
 3. LightOCR returns the recognized text through a second pipe. To avoid repeating work on identical small crops, the app can hold up to eight recent results for eight seconds. The cache contains image digests, format details, and text. The worker exits and the cache clears after about six idle seconds.
 
 Each recognition request has a 30-second limit, including time in the queue and pipe transfers. Initial setup allows 90 seconds for warm-up. If recognition stalls or you cancel it, the app stops the active helper and gives it 300 ms to exit before forcing it to stop. The next request can start a new helper. The app never resends a timed-out image automatically. LightOCR also exits if the app quits mid-request.
@@ -100,11 +100,11 @@ Small glyphs, blurred text, names, punctuation, mixed scripts, and protected con
 
 The app keeps up to 64 short translations in memory and writes no translation history. Saving provider settings rebuilds the translator. Selection and result windows are released after roughly four and ten idle seconds, respectively. While idle, the app listens for modifier changes without polling the clipboard. Drag updates follow the display refresh rate up to 60 frames per second.
 
-[See timings, CPU, memory, and leak checks for 1.10.3 (28)](../downloads/README.md#performance). Include both `QingTranslate` and `LightOCR` when measuring the app’s CPU time and memory footprint.
+[See timings, CPU, memory, and leak checks for 1.10.3 (29)](../downloads/README.md#performance). Include both `QingTranslate` and `LightOCR` when measuring the app’s CPU time and memory footprint.
 
 ## Updates and rollback
 
-Updates are manual. Quit the running version before replacing the complete app bundle. To roll back, install a [previous build](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build25). The app uses the same preference and Keychain names across builds. Changing the signature or location can cause macOS to request permissions or Keychain access again.
+Updates are manual. Quit the running version before replacing the complete app bundle. To roll back, install a [previous build](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build28). The app uses the same preference and Keychain names across builds. Changing the signature or location can cause macOS to request permissions or Keychain access again.
 
 ## Build from source
 
@@ -112,7 +112,7 @@ Use Xcode or Apple command line tools with the macOS 26.4 SDK or later. From the
 
 ```sh
 bash Source/build.sh build/local
-bash Tests/verify.sh build/check-28
+bash Tests/verify.sh build/check-29
 ```
 
 The build script uses the Swift frontend, Clang, and local code signing. It targets the build Mac’s architecture and needs no third-party packages. It stops if the destination already contains the app. The output includes **Light Translate.app** and the build cache. Keep both executables inside the app.
