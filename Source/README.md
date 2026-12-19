@@ -1,6 +1,6 @@
 # Light Translate
 
-[Download for Mac](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/Light-Translate-1.10.3-arm64.zip) &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build29) &nbsp; [Performance](../downloads/README.md#performance) &nbsp; [Build from source](#build-from-source)
+[Download for Mac](https://github.com/micros0612/Light-Translate/releases/latest) &nbsp; [All releases](https://github.com/micros0612/Light-Translate/releases) &nbsp; [Performance](../downloads/README.md#performance) &nbsp; [Build from source](#build-from-source)
 
 Light Translate runs in the macOS menu bar. It opens in English. To change the interface language, choose **General → App Language**. This setting is independent of the translation direction.
 

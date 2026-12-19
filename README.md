@@ -6,11 +6,11 @@
 Hold Fn to freeze a menu. Translate the words even after it closes.</p>
 
 <p align="center">
-  <a href="https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/Light-Translate-1.10.3-arm64.zip"><strong>Download for Mac</strong></a> &nbsp; / &nbsp;
+  <a href="https://github.com/micros0612/Light-Translate/releases/latest"><strong>Download for Mac</strong></a> &nbsp; / &nbsp;
   <a href="assets/demo.mp4?raw=1">Watch the 18-second demo</a> &nbsp; / &nbsp;
-  <a href="https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build29">Release notes</a>
+  <a href="https://github.com/micros0612/Light-Translate/releases">All releases</a>
 </p>
-<p align="center"><sub>1.10.3 (29) &nbsp; / &nbsp; Apple Silicon &nbsp; / &nbsp; macOS 26 or later</sub></p>
+<p align="center"><sub>Apple Silicon &nbsp; / &nbsp; macOS 26 or later</sub></p>
 
 [![Freeze a menu, select a sentence, and translate words in an image](assets/preview.png)](assets/demo.mp4?raw=1)
 
@@ -40,7 +40,7 @@ On 120 synthetic bilingual labels, exact matches rose from **7 to 113**. In a br
 
 ## Get started
 
-1. [Download the app](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/Light-Translate-1.10.3-arm64.zip) and [verify its checksum](downloads/README.md#verify-the-download). Quit the previous version, unzip the file, and move **Light Translate.app** to Applications. The app is locally signed and has no Apple notarization. macOS may block it. You can also [build from source](Source/README.md#build-from-source).
+1. Download the Mac ZIP from the [latest release](https://github.com/micros0612/Light-Translate/releases/latest) and [verify its checksum](downloads/README.md#verify-the-download). Quit the previous version, unzip the file, and move **Light Translate.app** to Applications. The app is locally signed and has no Apple notarization. macOS may block it. You can also [build from source](Source/README.md#build-from-source).
 2. Open **General** from the menu bar. Download the English and Chinese language packs to use Apple Translation offline. The interface starts in English.
 3. Choose your [permissions](Source/README.md#permissions). The shortcut requires access to control your Mac and read app data. Region translation also requires screen recording. **Translate Text** works without either permission.
 
