@@ -1,6 +1,6 @@
 # Light Translate 1.10.3 (29)
 
-[**Download for Mac**](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/Light-Translate-1.10.3-arm64.zip) &nbsp; / &nbsp; [SHA-256](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/SHA256SUMS) &nbsp; / &nbsp; [Release notes](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build29) &nbsp; / &nbsp; [Installation and permissions](../Source/README.md#installation)
+[**Download build 29 for Mac**](./Light-Translate-1.10.3-build29-arm64.zip?raw=1) &nbsp; / &nbsp; [SHA-256](./SHA256SUMS?raw=1) &nbsp; / &nbsp; [Latest release](https://github.com/micros0612/Light-Translate/releases/latest) &nbsp; / &nbsp; [Installation and permissions](../Source/README.md#installation)
 
 Requires an Apple Silicon Mac running macOS 26 or later. The app uses a local signature and has no Apple notarization. macOS may block it.
 
@@ -16,19 +16,19 @@ Open the menu and hold **Fn** for 200 ms. When you see **Screen frozen**, right-
 
 ## Verify the download
 
-Save the ZIP and [SHA256SUMS](https://github.com/micros0612/Light-Translate/releases/download/v1.10.3-build29/SHA256SUMS) from the same release in one folder. In Terminal, open that folder and run
+Save the [build 29 ZIP](./Light-Translate-1.10.3-build29-arm64.zip?raw=1) and its [SHA256SUMS](./SHA256SUMS?raw=1) in the same folder. In Terminal, open that folder and run
 
 ```sh
 shasum -a 256 -c SHA256SUMS
 ```
 
-The expected result is `Light-Translate-1.10.3-arm64.zip: OK`. Older releases use the same filename. For **1.10.3 (29)** the SHA-256 digest is
+The expected result is `Light-Translate-1.10.3-build29-arm64.zip: OK`. For **1.10.3 (29)** the SHA-256 digest is
 
 ```text
 3744f155d7fe4e960f06cb7854f42928db013abad08a678f3412170bcb282a84
 ```
 
-The [repository copy](./Light-Translate-1.10.3-arm64.zip?raw=1) contains the same app. Quit Light Translate before replacing its entire bundle. Check permissions again after an upgrade. [Previous release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build28)
+The [build 29 release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build29) contains the same app. Quit Light Translate before replacing its entire bundle. Check permissions again after an upgrade. [Previous release](https://github.com/micros0612/Light-Translate/releases/tag/v1.10.3-build28)
 
 ## Performance
 
